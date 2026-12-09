@@ -3,7 +3,7 @@
 **Use every token. Never run dry.**
 
 Tokens on Track is a macOS menu bar app showing how much of your **Claude Code**,
-**Codex**, and **OpenCode Go** quota you have burned, plus **OpenRouter** and
+**Codex**, **OpenCode Go** and **Google Antigravity** quota you have burned, plus **OpenRouter** and
 **Cursor** spend against the budgets those services expose. It shows whether you are spending
 faster than the window refills, refreshes every 10 minutes by default, and tells
 you when you are running hot.
@@ -204,6 +204,7 @@ bar ring, the dropdown and the desktop card can never disagree.
 | `OpenCodeGo.swift` | maps OpenCode Go's reported quota percentages into windows |
 | `OpenRouter.swift` | derives daily and monthly budget windows from spend |
 | `Cursor.swift` | maps Cursor's billing cycle and team spend into the same windows |
+| `Antigravity.swift` | finds Antigravity's local language server and maps its quota buckets |
 | `Report.swift` | the JSON written to the cache |
 | `WorkSchedule.swift` | local working intervals, DST and schedule boundaries |
 | `Pace.swift` | target share, active time basis, pace rate, colours, reset labels |
@@ -223,6 +224,7 @@ bar ring, the dropdown and the desktop card can never disagree.
 | OpenCode Go | app Keychain item, active OpenCode account, `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, or a running Conductor OpenCode process | `GET opencode.ai/zen/go/v1/usage` |
 | OpenRouter | app Keychain item, OpenCode auth, `OPENROUTER_API_KEY`, or a running Conductor OpenCode process | `GET openrouter.ai/api/v1/key` |
 | Cursor | app Keychain item, `CURSOR_API_KEY` / `CURSOR_SESSION_TOKEN`, signed-in Cursor app session, or a running Conductor Cursor process; then, only if none worked, the Cursor app's or Conductor's Keychain item | `GET cursor.com/api/usage-summary` or `POST api.cursor.com/teams/spend` |
+| Antigravity | the running Antigravity app or IDE: its language server's local CSRF token (command line or environment); when it is closed, Antigravity's saved Google sign-in (Keychain item `gemini` / `antigravity`); direct-download build only | `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`, then `GetUserStatus`; or `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` |
 
 The Claude and Codex endpoints are the same first-party endpoints the CLIs
 themselves call, and both are **undocumented internal APIs**. They can change
@@ -261,6 +263,20 @@ Which windows appear depends on what each API returns for your plan:
   limit, or against a monthly budget entered in Settings. A user/agent API key
   cannot read usage on its own; the app then uses the signed-in Cursor session
   if one is available.
+- Google Antigravity keeps no quota on disk, so it is read from the language
+  server of the running Antigravity app or Antigravity IDE, the same local
+  service Antigravity's own quota panel asks. Each model group (Gemini,
+  Claude/GPT) gets a 5-hour and a weekly row, such as `5h (Gemini)`, hideable
+  per group in Settings. An IDE build without the grouped summary reports one
+  quota per model instead, shown as each group's most-used model with no
+  window length. While Antigravity is closed, the app reads the same summary
+  from Google with Antigravity's saved sign-in: the stored access token while
+  it lasts, otherwise one minted from the refresh token with Antigravity's own
+  OAuth client. The client secret is read from the installed Antigravity,
+  matched by fingerprint, so it is not in this repository. Google does not
+  rotate the refresh token, so Antigravity stays signed in. The App Store
+  build, which cannot inspect other processes or read another app's Keychain
+  item, does not offer Antigravity.
 
 ## Security
 
@@ -280,7 +296,8 @@ Worth understanding before running something that touches your API credentials.
   `auth.json`.
 - Reads the Claude OAuth token via `/usr/bin/security`, the Codex token from
   each selected profile's `auth.json`, an OpenCode Go key from OpenCode's active
-  account, a Cursor session from `state.vscdb`, and an OpenRouter or Cursor key
+  account, a Cursor session from `state.vscdb`, Antigravity's saved Google
+  sign-in (only while Antigravity is closed), and an OpenRouter or Cursor key
   from the first available configured source. A key entered in Settings is
   stored in the app's own Keychain item.
 - Another app's Keychain item — the Cursor app's `cursor-access-token`, or

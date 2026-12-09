@@ -10,6 +10,12 @@ published with generated notes on the
 
 ### Added
 
+- Google Antigravity quota: the direct-download build reads the 5-hour and
+  weekly limits of each model group (Gemini, Claude/GPT) from the running
+  Antigravity app or IDE, over its local language server, and from Google with
+  Antigravity's saved sign-in while it is closed. Nothing to set up; the
+  provider appears once Antigravity is signed in.
+
 - A separate Settings window with sidebar sections and an account list beside
   the selected account's details. Open it from the dropdown gear or with ⌘,.
 - Add account accepts Claude/Codex profile folders, Claude setup tokens, and
@@ -80,6 +86,9 @@ published with generated notes on the
 
 ### Fixed
 
+- Local helper commands with more than 64 KB of output, such as the process
+  listing used to find a running Conductor's keys, no longer stall until their
+  timeout and come back empty.
 - Settings distinguish carried stale readings from connected accounts, preserve
   default profile identities when choosing folders in the App Store edition,
   and reject reconnecting an account to another profile's folder.

@@ -33,7 +33,7 @@ enum Fetcher {
         claudeTargets: [ClaudeProfile.Entry],
         codexTargets: [CodexProfile.Entry]
     ) -> [String] {
-        claudeTargets.map(\.id) + codexTargets.map(\.id) + [openCodeGoID, openRouterID, cursorID]
+        claudeTargets.map(\.id) + codexTargets.map(\.id) + [openCodeGoID, openRouterID, cursorID, antigravityID]
     }
 
     /// Fetch every target id, concurrently. A target left out is one the caller
@@ -71,6 +71,8 @@ enum Fetcher {
                         return await fetchOpenRouter(monthlyBudget: openRouterMonthlyBudget)
                     case cursorID:
                         return await fetchCursor(monthlyBudget: cursorMonthlyBudget)
+                    case antigravityID:
+                        return await fetchAntigravity()
                     default:
                         return Provider(id: id, kind: id.lowercased(), name: id)
                     }
@@ -1213,6 +1215,11 @@ enum Fetcher {
         grantedKeychainSecrets.withLock { $0 = $0.filter { $0.value != secret } }
     }
 
+    /// An item whose kept copy may be out of date is read from it again next time.
+    static func forgetGrantedKeychainItem(service: String, account: String? = nil) {
+        grantedKeychainSecrets.withLock { $0["\(service)|\(account ?? "")"] = nil }
+    }
+
     private static func codexAuthData(entry: CodexProfile.Entry) -> Data? {
         #if APP_STORE
         return try? CodexAccountAccess.shared.authData(for: entry)
@@ -1522,6 +1529,16 @@ enum Fetcher {
             return nil
         }
 
+        // Drain while it runs: a full `ps` listing is several hundred KB, and
+        // a child blocked on a full 64 KB pipe would never exit.
+        let output = OSAllocatedUnfairLock(initialState: Data())
+        let drained = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            output.withLock { $0 = data }
+            drained.signal()
+        }
+
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             if task.isRunning {
                 task.terminate()
@@ -1533,8 +1550,9 @@ enum Fetcher {
             return nil
         }
 
-        let out = pipe.fileHandleForReading.readDataToEndOfFile()
-        return (task.terminationStatus, out)
+        // A grandchild still holding the pipe open must not hang the refresh.
+        guard drained.wait(timeout: .now() + 1) == .success else { return nil }
+        return (task.terminationStatus, output.withLock { $0 })
     }
 
     private static func epoch(fromISO value: String?) -> Int? {

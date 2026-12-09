@@ -241,11 +241,19 @@ struct OutageNotice: View {
     /// provider is not reported as an outage.
     let providers: [Provider]
     let size: CGFloat
+    private let savedKey: (Provider) -> Bool
 
-    /// `hovered` lets a test draw the hint open.
-    init(providers: [Provider], size: CGFloat, hovered: Provider.ID? = nil) {
+    /// `hovered` lets a test draw the hint open; `savedKey` keeps it out of
+    /// the real Keychain.
+    init(
+        providers: [Provider],
+        size: CGFloat,
+        hovered: Provider.ID? = nil,
+        savedKey: @escaping (Provider) -> Bool = OutageNotice.hasSavedKey
+    ) {
         self.providers = providers
         self.size = size
+        self.savedKey = savedKey
         _hovered = State(initialValue: hovered)
     }
 
@@ -281,7 +289,7 @@ struct OutageNotice: View {
                             .accessibilityLabel("Dismiss warning for \(provider.name)")
                             .help("Dismiss this warning until the problem changes or happens again after recovery")
                         }
-                        if hovered == provider.id, let hint = Self.hint(provider) {
+                        if hovered == provider.id, let hint = Self.hint(provider, savedKey: savedKey) {
                             Text(hint)
                                 .font(.system(size: size - 1))
                                 .foregroundStyle(Glass.ink(0.7))
@@ -315,24 +323,42 @@ struct OutageNotice: View {
     /// The way out of a warning that keeps coming back: a credential of the app's
     /// own (a Claude setup token, or a provider key) does not go stale with
     /// another app's sign-in; Codex has none, so its CLI has to refresh it.
-    static func hint(_ provider: Provider) -> String? {
+    static func hint(
+        _ provider: Provider,
+        savedKey: (Provider) -> Bool = OutageNotice.hasSavedKey
+    ) -> String? {
         // A missing budget is not a credential problem; its warning already says the fix.
         if provider.needsBudget { return nil }
+        let saved = savedKey(provider)
         switch provider.kind {
         case "claude":
-            return ClaudeSetupTokenKeychain.read(account: provider.id) == nil
+            return !saved
                 ? "If this keeps happening, add a setup token to this account in Settings → Accounts (run claude setup-token to create one). It reads usage another way, so this warning should stop."
                 : "If this keeps happening, the setup token saved for this account may have been revoked: replace it in Settings → Accounts (run claude setup-token to create a new one)."
         case "codex":
             return "If this keeps happening, run Codex once for this account so it refreshes its sign-in, or run codex login if it says you are signed out."
         case "cursor":
             // A personal Cursor API key cannot read usage (see AccountSetup.credentialHelp).
-            return CursorKeychain.read() == nil
+            return !saved
                 ? "If this keeps happening, add a Cursor session token or team Admin API key in Settings → Accounts; a personal API key cannot read usage. On a personal account, opening Cursor once refreshes its sign-in."
                 : "If this keeps happening, the key saved in Settings → Accounts may have been revoked, or be a personal key that cannot read usage: replace it with a session token or team Admin API key."
-        case "openrouter": return keyHint("OpenRouter", saved: OpenRouterKeychain.read() != nil)
-        case "opencode-go": return keyHint("OpenCode Go", saved: OpenCodeGoKeychain.read() != nil)
+        case "openrouter": return keyHint("OpenRouter", saved: saved)
+        case "opencode-go": return keyHint("OpenCode Go", saved: saved)
+        case "antigravity":
+            return "If this keeps happening, open Antigravity and check you are signed in. The quota is read from Antigravity while it runs, or from its saved Google sign-in when it is closed."
         default: return nil
+        }
+    }
+
+    /// Whether the app holds its own credential for this provider: a Claude
+    /// setup token, or a key saved in Settings.
+    static func hasSavedKey(_ provider: Provider) -> Bool {
+        switch provider.kind {
+        case "claude": return ClaudeSetupTokenKeychain.read(account: provider.id) != nil
+        case "cursor": return CursorKeychain.read() != nil
+        case "openrouter": return OpenRouterKeychain.read() != nil
+        case "opencode-go": return OpenCodeGoKeychain.read() != nil
+        default: return false
         }
     }
 

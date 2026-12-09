@@ -51,6 +51,7 @@ enum BrandGlyph {
         "opencode-go": "opencode.svg",
         "openrouter": "openrouter.svg",
         "cursor": "cursor.svg",
+        "antigravity": "antigravity.svg",
     ]
 
     /// Reading and parsing is a file plus a few hundred segments of curve

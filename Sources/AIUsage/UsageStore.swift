@@ -444,6 +444,8 @@ final class UsageStore: ObservableObject {
                 providers.append(Provider(name: "OpenRouter"))
             } else if id == Fetcher.cursorID {
                 providers.append(Provider(name: "Cursor"))
+            } else if id == Fetcher.antigravityID {
+                providers.append(Fetcher.antigravityProvider())
             }
         }
         providers.sort { (order[$0.id] ?? .max) < (order[$1.id] ?? .max) }
