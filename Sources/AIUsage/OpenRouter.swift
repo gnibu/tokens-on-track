@@ -116,6 +116,8 @@ enum OpenRouterCredential {
         case environment = "Environment"
         case conductor = "Conductor · while OpenCode runs"
         case cursorApp = "Cursor app"
+        case antigravityApp = "Antigravity app"
+        case antigravitySignIn = "Antigravity sign-in"
     }
 
     struct Candidate: Equatable {

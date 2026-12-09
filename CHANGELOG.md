@@ -10,6 +10,12 @@ published with generated notes on the
 
 ### Added
 
+- Google Antigravity quota: the direct-download build reads the 5-hour and
+  weekly limits of each model group (Gemini, Claude/GPT) from the running
+  Antigravity app or IDE, over its local language server, and from Google with
+  Antigravity's saved sign-in while it is closed. Nothing to set up; the
+  provider appears once Antigravity is signed in.
+
 - A separate Settings window with sidebar sections and an account list beside
   the selected account's details. Open it from the dropdown gear or with ⌘,.
 - Add account accepts Claude/Codex profile folders, Claude setup tokens, and

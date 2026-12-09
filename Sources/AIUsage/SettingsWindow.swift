@@ -77,7 +77,7 @@ struct SettingsAccount: Identifiable {
     enum Connection {
         case claude(ClaudeProfile.Entry)
         case codex(CodexProfile.Entry)
-        case openCodeGo, openRouter, cursor
+        case openCodeGo, openRouter, cursor, antigravity
     }
 
     let id: String
@@ -124,11 +124,15 @@ struct SettingsAccount: Identifiable {
                 provider: provider, connection: .codex(entry)
             )
         }
-        let others: [(String, String, Connection)] = [
+        var others: [(String, String, Connection)] = [
             (Fetcher.openCodeGoID, "opencode-go", .openCodeGo),
             (Fetcher.openRouterID, "openrouter", .openRouter),
             (Fetcher.cursorID, "cursor", .cursor),
         ]
+        #if !APP_STORE
+        // Read from the running app's local server, which the sandbox cannot reach.
+        others.append((Fetcher.antigravityID, "antigravity", .antigravity))
+        #endif
         return claude + codex + others.map { id, kind, connection in
             SettingsAccount(id: id, kind: kind, brand: id, name: id,
                             provider: providers.first { $0.id == id }, connection: connection)

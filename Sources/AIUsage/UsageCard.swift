@@ -332,6 +332,8 @@ struct OutageNotice: View {
                 : "If this keeps happening, the key saved in Settings → Accounts may have been revoked, or be a personal key that cannot read usage: replace it with a session token or team Admin API key."
         case "openrouter": return keyHint("OpenRouter", saved: OpenRouterKeychain.read() != nil)
         case "opencode-go": return keyHint("OpenCode Go", saved: OpenCodeGoKeychain.read() != nil)
+        case "antigravity":
+            return "If this keeps happening, open Antigravity and check you are signed in. The quota is read from Antigravity while it runs, or from its saved Google sign-in when it is closed."
         default: return nil
         }
     }

@@ -33,7 +33,7 @@ enum Fetcher {
         claudeTargets: [ClaudeProfile.Entry],
         codexTargets: [CodexProfile.Entry]
     ) -> [String] {
-        claudeTargets.map(\.id) + codexTargets.map(\.id) + [openCodeGoID, openRouterID, cursorID]
+        claudeTargets.map(\.id) + codexTargets.map(\.id) + [openCodeGoID, openRouterID, cursorID, antigravityID]
     }
 
     /// Fetch every target id, concurrently. A target left out is one the caller
@@ -71,6 +71,8 @@ enum Fetcher {
                         return await fetchOpenRouter(monthlyBudget: openRouterMonthlyBudget)
                     case cursorID:
                         return await fetchCursor(monthlyBudget: cursorMonthlyBudget)
+                    case antigravityID:
+                        return await fetchAntigravity()
                     default:
                         return Provider(id: id, kind: id.lowercased(), name: id)
                     }

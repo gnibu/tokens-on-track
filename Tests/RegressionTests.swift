@@ -72,6 +72,12 @@ enum RegressionTests {
         testOpenCodeGoLegacyCredentialIsParsed()
         testOpenCodeGoAccountCredentialIsParsed()
         testOpenCodeGoEnvironmentCredentialIsParsed()
+        testAntigravitySummaryBecomesGroupWindows()
+        testAntigravityModelQuotasPoolByGroup()
+        testAntigravityPlanPrefersTier()
+        testAntigravityServerIsFound()
+        testAntigravityProviderPresentation()
+        testAntigravitySignInIsParsed()
         testCursorSummaryBecomesCycleWindows()
         testCursorSummaryOmitsZeroBreakdown()
         testCursorProSpendUnderOneThousandCents()
@@ -1066,6 +1072,130 @@ enum RegressionTests {
     }
 
     // ----------------------------------------------------------------- //
+    // Antigravity's local language server: grouped buckets, or per model.
+    // ----------------------------------------------------------------- //
+
+    private static func testAntigravitySummaryBecomesGroupWindows() {
+        let fixture = Data(#"""
+        {"response":{"groups":[
+          {"displayName":"Gemini Models","buckets":[
+            {"bucketId":"gemini-weekly","displayName":"Weekly Limit","remaining":{"remainingFraction":0.82},"resetTime":"2026-06-19T08:45:39Z"},
+            {"bucketId":"gemini-5h","displayName":"Five Hour Limit","remaining":{"remainingFraction":0.91},"resetTime":"2026-06-15T11:39:34.120Z"}]},
+          {"displayName":"Claude and GPT models","buckets":[
+            {"bucketId":"3p-5h","remaining":{},"resetTime":"2026-06-15T12:00:00Z"},
+            {"bucketId":"3p-weekly","disabled":true,"remaining":{"remainingFraction":1}}]}]}}
+        """#.utf8)
+        let json = (try? JSONSerialization.jsonObject(with: fixture)) as? [String: Any] ?? [:]
+        let windows = AntigravityUsage.summaryWindows(from: json)
+        check(
+            windows.map(\.label) == ["5h (Gemini)", "week (Gemini)", "5h (Claude/GPT)"],
+            "Antigravity buckets must become 5h then weekly rows per group, skipping disabled ones: \(windows.map(\.label))"
+        )
+        check(close(windows.first?.percent, 9) && close(windows.dropFirst().first?.percent, 18), "remaining fractions must become percent used")
+        check(windows.last?.percent == 100, "a bucket with a reset but no fraction is exhausted, as proto3 omits zero")
+        check(windows.map(\.windowSeconds) == [5 * 3600, 7 * 86400, 5 * 3600], "bucket ids must carry their window length")
+        check(windows.first?.resetsAt == 1_781_523_574, "fractional-second reset times must parse")
+        check(windows.map(\.model) == ["Gemini", "Gemini", "Claude/GPT"], "rows must be scoped to their group so they can be hidden")
+
+        // A free-tier answer captured from Antigravity 2.39: a flat fraction,
+        // the window named in `window`, and a model line in the description.
+        let live = Data(#"""
+        {"response":{"groups":[{"displayName":"Gemini Models","description":"Models within this group: Gemini 4 Hydrogen",
+          "buckets":[{"bucketId":"g","displayName":"Limit Remaining","window":"weekly","remainingFraction":0.919616,"resetTime":"2026-12-16T09:11:22Z"}]}]}}
+        """#.utf8)
+        let liveJSON = (try? JSONSerialization.jsonObject(with: live)) as? [String: Any] ?? [:]
+        let free = AntigravityUsage.summaryWindows(from: liveJSON)
+        check(free.map(\.label) == ["week (Gemini)"], "a free account's single weekly bucket must read as week (Gemini): \(free.map(\.label))")
+        check(close(free.first?.percent, 8.04) && free.first?.windowSeconds == 7 * 86400, "the window field must give the length")
+    }
+
+    private static func testAntigravityModelQuotasPoolByGroup() {
+        let fixture: [String: Any] = ["userStatus": ["cascadeModelConfigData": ["clientModelConfigs": [
+            ["label": "Gemini 3 Pro", "quotaInfo": ["remainingFraction": 0.6, "resetTime": "2026-06-15T11:00:00Z"]],
+            ["label": "Gemini 3 Flash", "quotaInfo": ["remainingFraction": 0.25, "resetTime": "2026-06-15T12:00:00Z"]],
+            ["label": "Gemini 2.5 Flash Lite", "quotaInfo": ["remainingFraction": 0.0]],
+            ["label": "Claude Sonnet 4.5", "modelOrAlias": ["model": "claude-sonnet"], "quotaInfo": ["remainingFraction": 1.0]],
+            ["label": "No quota"],
+        ]]]]
+        let windows = AntigravityUsage.modelWindows(from: fixture)
+        check(windows.map(\.label) == ["limit (Gemini)", "limit (Claude/GPT)"], "per-model quotas must pool by group")
+        check(close(windows.first?.percent, 75), "a pool must show its most-used model, ignoring lite models")
+        check(windows.first?.windowSeconds == nil, "per-model quotas carry no window length, so none is invented")
+        let top: [String: Any] = ["clientModelConfigs": [["label": "GPT-OSS 120B", "quotaInfo": ["remainingFraction": 0.5]]]]
+        check(AntigravityUsage.modelWindows(from: top).first?.model == "Claude/GPT", "GetCommandModelConfigs lists models at the top level")
+    }
+
+    private static func testAntigravityPlanPrefersTier() {
+        let ultra: [String: Any] = ["userStatus": [
+            "userTier": ["name": "Google AI Ultra"],
+            "planStatus": ["planInfo": ["planName": "Pro"]],
+        ]]
+        check(AntigravityUsage.plan(from: ultra) == "ULTRA", "the tier name must win over planInfo, which says Pro for Ultra")
+        let pro: [String: Any] = ["userStatus": ["planStatus": ["planInfo": ["planName": "Pro"]]]]
+        check(AntigravityUsage.plan(from: pro) == "PRO", "planInfo must back up a missing tier")
+        check(AntigravityUsage.plan(from: ["code": 16]) == nil, "an error answer has no plan")
+    }
+
+    private static func testAntigravityServerIsFound() {
+        let list = """
+          101 /Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --override_ide_name antigravity --app_data_dir antigravity
+          102 /Applications/Antigravity IDE.app/Contents/Resources/app/extensions/antigravity/bin/language_server_macos_arm --csrf_token tok --app_data_dir antigravity-ide
+          103 /Applications/Windsurf.app/Contents/Resources/app/extensions/windsurf/bin/language_server_macos_arm --csrf_token other
+          104 /usr/bin/grep language_server antigravity
+        """
+        check(AntigravityServer.pids(in: list) == [101, 102], "only Antigravity's language servers may be probed")
+        check(
+            AntigravityServer.csrfToken(inProcessListing: "/x/language_server_macos_arm --csrf_token abc-123 --app_data_dir antigravity") == "abc-123",
+            "the IDE passes its CSRF token on the command line"
+        )
+        check(
+            AntigravityServer.csrfToken(inProcessListing: "/x/language_server --standalone PATH=/bin ANTIGRAVITY_SERVER_CSRF_TOKEN=env-tok HOME=/u") == "env-tok",
+            "current app builds pass the CSRF token in the environment"
+        )
+        check(AntigravityServer.csrfToken(inProcessListing: "/x/language_server --standalone") == nil, "no token means no request")
+        let lsof = """
+        COMMAND     PID USER   FD   TYPE  DEVICE SIZE/OFF NODE NAME
+        language_ 101 ben   10u  IPv4 0x1      0t0  TCP 127.0.0.1:54321 (LISTEN)
+        language_ 101 ben   11u  IPv6 0x2      0t0  TCP [::1]:54321 (LISTEN)
+        language_ 101 ben   12u  IPv4 0x3      0t0  TCP 127.0.0.1:54322 (LISTEN)
+        """
+        check(AntigravityServer.ports(inLsof: lsof) == [54321, 54322], "listening ports must be read once each")
+    }
+
+    private static func testAntigravitySignInIsParsed() {
+        let json = #"{"token":{"access_token":"ya29.a","token_type":"Bearer","refresh_token":"1//r","expiry":"2026-12-09T12:30:02.236775+01:00","expires_in":3599},"auth_method":"x"}"#
+        let saved = AntigravitySignIn.token(fromKeychainValue: "go-keyring-base64:" + Data(json.utf8).base64EncodedString())
+        check(saved?.accessToken == "ya29.a" && saved?.refreshToken == "1//r", "the go-keyring item must yield both tokens")
+        check(saved?.expiry == Date(timeIntervalSince1970: 1_796_815_802.236), "Go's microsecond RFC 3339 expiry must parse: \(String(describing: saved?.expiry))")
+        check(saved?.isFresh(at: Date(timeIntervalSince1970: 1_796_815_000)) == true, "an access token with time left is used as is")
+        check(saved?.isFresh(at: Date(timeIntervalSince1970: 1_796_815_780)) == false, "an access token within a minute of expiry is refreshed")
+        check(AntigravitySignIn.token(fromKeychainValue: json)?.refreshToken == "1//r", "a plain JSON item must parse too")
+        check(AntigravitySignIn.token(fromKeychainValue: "go-keyring-base64:!!") == nil, "a damaged item is no sign-in")
+
+        let assist: [String: Any] = [
+            "cloudaicompanionProject": "proj-1",
+            "currentTier": ["id": "free-tier", "name": "Antigravity"],
+            "paidTier": ["name": "Antigravity Starter Quota"],
+        ]
+        check(AntigravitySignIn.project(fromCodeAssist: assist) == "proj-1", "the quota call needs the Cloud Code project")
+        check(AntigravitySignIn.project(fromCodeAssist: ["cloudaicompanionProject": ["id": "proj-2"]]) == "proj-2", "a project may come as an object")
+        check(AntigravityUsage.plan(fromCodeAssist: assist) == "FREE", "the starter quota is the free plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
+
+        // A fake secret of the right shape: only the fingerprinted one is taken.
+        let wrong = Data("xxGOCSPX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAyy".utf8)
+        check(AntigravitySignIn.clientSecret(in: wrong) == nil, "a client secret whose fingerprint does not match must not be used")
+    }
+
+    private static func testAntigravityProviderPresentation() {
+        let provider = Fetcher.antigravityProvider()
+        check(provider.id == "Antigravity" && provider.kind == "antigravity", "Antigravity must keep a stable identity and mark")
+        check(!provider.loggedIn, "Antigravity must stay hidden until its server has answered once")
+        check(Fetcher.pollTargetIDs(claudeTargets: [], codexTargets: []).contains("Antigravity"), "Antigravity must be polled")
+    }
+
+    // ----------------------------------------------------------------- //
     // Provider marks.
     // ----------------------------------------------------------------- //
 
@@ -1076,6 +1206,7 @@ enum RegressionTests {
             ("opencode-go", "opencode.svg"),
             ("OpenRouter", "openrouter.svg"),
             ("Cursor", "cursor.svg"),
+            ("antigravity", "antigravity.svg"),
         ] {
             guard let directory = BrandGlyph.iconDirectory else {
                 check(false, "icon directory must resolve")
@@ -2205,7 +2336,7 @@ enum RegressionTests {
         )
         let ids = Fetcher.pollTargetIDs(claudeTargets: [], codexTargets: [defaultCodex, workCodex])
         check(
-            ids == [defaultCodex.id, workCodex.id, Fetcher.openCodeGoID, Fetcher.openRouterID, Fetcher.cursorID],
+            ids == [defaultCodex.id, workCodex.id, Fetcher.openCodeGoID, Fetcher.openRouterID, Fetcher.cursorID, Fetcher.antigravityID],
             "both Codex profiles must be independent poll targets in profile order"
         )
     }
@@ -2515,7 +2646,7 @@ enum RegressionTests {
         codex.error = "unreachable"
         check(OutageNotice.hint(codex)?.contains("setup token") == false, "only Claude accounts can take a setup token")
 
-        for kind in ["codex", "cursor", "openrouter", "opencode-go"] {
+        for kind in ["codex", "cursor", "openrouter", "opencode-go", "antigravity"] {
             let other = Provider(id: kind, kind: kind, name: kind)
             check(OutageNotice.hint(other)?.hasPrefix("If this keeps happening") == true, "a \(kind) warning must suggest a fix")
         }

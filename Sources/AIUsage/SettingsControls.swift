@@ -77,6 +77,8 @@ struct SettingsControls: View {
             DividedRows { ProviderFolderRow(folder: .cursor) }
             #endif
             cursorGroup
+        case .antigravity:
+            antigravityGroup
         }
     }
 
@@ -517,6 +519,34 @@ struct SettingsControls: View {
         }
         openRouterBudgetError = nil
         preferences.openRouterMonthlyBudget = budget
+    }
+
+    /// Nothing to configure: the reading comes from the running app, or from
+    /// its saved Google sign-in while it is closed.
+    private var antigravityGroup: some View {
+        let provider = store.report?.providers.first { $0.id == Fetcher.antigravityID }
+        let live = provider.map { $0.ok && !$0.stale } ?? false
+        let detail = [provider?.credentialSource?.rawValue, provider?.error].compactMap { $0 }
+        return Group {
+            groupTitle("Antigravity")
+            DividedRows {
+                SettingRow(
+                    title: "Connection",
+                    subtitle: detail.isEmpty
+                        ? "Reads quota from Antigravity, or its saved sign-in when it is closed"
+                        : detail.joined(separator: " · ")
+                ) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(live ? Pace.good : Color.white.opacity(0.3))
+                            .frame(width: 6, height: 6)
+                        Text(live ? "Connected" : "Not connected")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Glass.ink(0.72))
+                    }
+                }
+            }
+        }
     }
 
     private var cursorGroup: some View {
