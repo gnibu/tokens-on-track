@@ -130,7 +130,7 @@ struct SettingsAccount: Identifiable {
             (Fetcher.cursorID, "cursor", .cursor),
         ]
         #if !APP_STORE
-        // Read from the running app's local server, which the sandbox cannot reach.
+        // Read from the running app or another app's Keychain item; the sandbox reaches neither.
         others.append((Fetcher.antigravityID, "antigravity", .antigravity))
         #endif
         return claude + codex + others.map { id, kind, connection in
