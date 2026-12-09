@@ -2642,24 +2642,34 @@ enum RegressionTests {
     }
 
     private static func testOutageHintSuggestsSetupToken() {
+        // Fakes, never the real Keychain: each rebuilt test binary would
+        // otherwise raise a macOS password prompt.
+        let none: (Provider) -> Bool = { _ in false }
+        let saved: (Provider) -> Bool = { _ in true }
         var claude = Provider(id: "tests-no-setup-token-\(UUID().uuidString)", kind: "claude", name: "Claude")
         claude.error = "rate limited — the reading will catch up"
-        check(OutageNotice.hint(claude)?.contains("setup token") == true, "a Claude warning without a setup token must suggest adding one")
+        check(OutageNotice.hint(claude, savedKey: none)?.contains("setup token") == true, "a Claude warning without a setup token must suggest adding one")
 
         var codex = Provider(id: "Codex", kind: "codex", name: "Codex")
         codex.error = "unreachable"
-        check(OutageNotice.hint(codex)?.contains("setup token") == false, "only Claude accounts can take a setup token")
+        check(OutageNotice.hint(codex, savedKey: none)?.contains("setup token") == false, "only Claude accounts can take a setup token")
 
         for kind in ["codex", "cursor", "openrouter", "opencode-go", "antigravity"] {
             let other = Provider(id: kind, kind: kind, name: kind)
-            check(OutageNotice.hint(other)?.hasPrefix("If this keeps happening") == true, "a \(kind) warning must suggest a fix")
+            check(OutageNotice.hint(other, savedKey: none)?.hasPrefix("If this keeps happening") == true, "a \(kind) warning must suggest a fix")
         }
-        check(OutageNotice.hint(Provider(id: "x", kind: "unknown", name: "X")) == nil, "an unknown provider has no fix to suggest")
+        check(OutageNotice.hint(Provider(id: "x", kind: "unknown", name: "X"), savedKey: none) == nil, "an unknown provider has no fix to suggest")
 
         var budget = Provider(id: "OpenRouter", kind: "openrouter", name: "OpenRouter")
         budget.error = OpenRouterBudget.missingBudgetMessage
-        check(OutageNotice.hint(budget) == nil, "a missing budget is not a credential problem, so no key hint")
-        check(OutageNotice.hint(Provider(id: "cursor", kind: "cursor", name: "Cursor"))?.contains("Admin") == true, "a Cursor hint must name a key that can read usage")
+        check(OutageNotice.hint(budget, savedKey: none) == nil, "a missing budget is not a credential problem, so no key hint")
+        check(OutageNotice.hint(Provider(id: "cursor", kind: "cursor", name: "Cursor"), savedKey: none)?.contains("Admin") == true, "a Cursor hint must name a key that can read usage")
+
+        check(OutageNotice.hint(claude, savedKey: saved)?.contains("may have been revoked") == true, "a Claude warning with a setup token must suggest replacing it")
+        for kind in ["cursor", "openrouter", "opencode-go"] {
+            let other = Provider(id: kind, kind: kind, name: kind)
+            check(OutageNotice.hint(other, savedKey: saved)?.contains("may have been revoked") == true, "a \(kind) warning with a saved key must suggest replacing it")
+        }
     }
 
     private static func testResetCreditsSurviveCacheAndCarryOver() {

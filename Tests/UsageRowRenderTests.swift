@@ -62,7 +62,7 @@ enum UsageRowRenderTests {
         cursor.error = "stored token went stale — open Cursor once"
         func draw(_ hovered: Provider.ID?) -> CGImage? {
             let renderer = ImageRenderer(content:
-                OutageNotice(providers: [cursor], size: 12, hovered: hovered)
+                OutageNotice(providers: [cursor], size: 12, hovered: hovered, savedKey: { _ in false })
                     .frame(width: CGFloat(width))
                     .padding(CGFloat(padding))
                     .background(Color(white: 0.2))
