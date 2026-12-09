@@ -76,6 +76,12 @@ enum ProviderFolder: String, CaseIterable {
             .appendingPathComponent(String(suggestedPath.dropFirst(2)))
     }
 
+    /// The row's label before a grant. Cursor also reads a key saved in
+    /// Settings, so a missing folder does not make it disconnected.
+    var notGrantedLabel: String {
+        self == .antigravity ? "Not connected" : "\(name) app folder not allowed"
+    }
+
     var bookmarkKey: String { "providerFolder.\(rawValue)" }
 }
 
@@ -188,6 +194,11 @@ final class ProviderFolderAccess: @unchecked Sendable {
             }
         }
         return resolved.url
+    }
+
+    /// The folder actually granted, which may differ from the suggestion.
+    func grantedPath(_ folder: ProviderFolder) -> String? {
+        try? withFolder(for: folder) { $0.path }
     }
 
     func status(_ folder: ProviderFolder) -> String {

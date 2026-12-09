@@ -7,6 +7,7 @@ struct ProviderFolderRow: View {
     @EnvironmentObject private var store: UsageStore
     @State private var status = ""
     @State private var selected = false
+    @State private var grantedPath: String?
     /// Why the last choice was refused, kept until the next one: a refresh
     /// must not replace it with the generic prompt.
     @State private var choiceError: String?
@@ -25,7 +26,7 @@ struct ProviderFolderRow: View {
     private var grantedRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(folder.suggestedPath).font(.system(size: 13))
+                Text(Self.abbreviated(grantedPath) ?? folder.suggestedPath).font(.system(size: 13))
                 Spacer()
                 GlassLink(title: "Remove") {
                     ProviderFolderAccess.shared.remove(folder)
@@ -44,7 +45,7 @@ struct ProviderFolderRow: View {
     private var connectSteps: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Not connected").font(.system(size: 13))
+                Text(folder.notGrantedLabel).font(.system(size: 13))
                 Spacer()
                 GlassButton(label: "Connect \(folder.name)…", systemImage: "folder", prominent: true) { chooseFolder() }
                     .accessibilityLabel("Connect \(folder.name): choose its folder")
@@ -62,7 +63,14 @@ struct ProviderFolderRow: View {
 
     private func updateStatus() {
         selected = ProviderFolderAccess.shared.isSelected(folder)
+        grantedPath = selected ? ProviderFolderAccess.shared.grantedPath(folder) : nil
         status = selected ? ProviderFolderAccess.shared.status(folder) : choiceError ?? ""
+    }
+
+    static func abbreviated(_ path: String?) -> String? {
+        guard let path else { return nil }
+        let home = ProfileFolderIdentity.userHome
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
     private func chooseFolder() {

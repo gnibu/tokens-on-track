@@ -107,6 +107,9 @@ enum ProviderFolderAccessTests {
             }
             require(granted == root.path, "the granted folder is handed over")
             require(access.status(.antigravity) == "Read-only access allowed", "a granted ~/.gemini reads as allowed")
+            require(access.grantedPath(.antigravity) == root.path, "the row names the folder actually granted, not the suggestion")
+            require(ProviderFolderRow.abbreviated(ProfileFolderIdentity.userHome + "/.gemini") == "~/.gemini", "the granted path is shown from ~")
+            require(ProviderFolder.cursor.notGrantedLabel != "Not connected", "Cursor without its folder may still be connected by a saved key")
             require(starts == stops, "folder read releases scope")
             let home = ProfileFolderIdentity.userHome
             require(ProviderFolder.antigravity.suggestedURL.path == home + "/.gemini", "the picker opens in the real ~/.gemini")
