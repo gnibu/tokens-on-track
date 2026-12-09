@@ -92,9 +92,9 @@ direct edition must keep its behaviour.
 After adding or removing a Swift file, run `python3 scripts/generate-xcode-project.py`
 first: `test.sh` compiles every file in `Sources/AIUsage`, but the Xcode project
 lists its sources, so a missing one passes the tests and breaks or drops out of
-the archive. CI runs both test variants on
-pull requests (`.github/workflows/tests.yml`); it does not archive, so run the
-proof loop locally.
+the archive. Nothing runs on macOS in GitHub Actions: hosted Mac runners are
+headless (a Settings window test fails there) and often get no runner at all
+(tried on PR #47, 2026-12-09). The local proof loop is the only gate.
 
 Tests that use direct-only symbols go behind `#if !APP_STORE` in
 `Tests/RegressionTests.swift` (see `testAntigravityServerIsFound`), or
