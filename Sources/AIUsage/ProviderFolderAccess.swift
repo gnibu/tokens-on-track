@@ -79,8 +79,11 @@ enum ProviderFolder: String, CaseIterable {
     /// The row's label before a grant. Cursor also reads a key saved in
     /// Settings, so a missing folder does not make it disconnected.
     var notGrantedLabel: String {
-        self == .antigravity ? "Not connected" : "\(name) app folder not allowed"
+        self == .antigravity ? "Not connected" : "Select the \(name) app folder"
     }
+
+    /// Why the App Store version asks for a folder, shown wherever one must be chosen.
+    static let accessNote = "macOS only lets the app read folders you select. Access is read-only and can be removed."
 
     var bookmarkKey: String { "providerFolder.\(rawValue)" }
 }

@@ -13,20 +13,39 @@ enum AccountProvider: String, CaseIterable, Identifiable {
 /// Folder access is granted by the system picker, never by a typed path.
 enum AccountFolderPicker {
     @MainActor
-    static func choose(for provider: AccountProvider) -> URL? {
+    static func choose(for provider: AccountProvider, expectedPath: String? = nil) -> URL? {
+        let folder = startFolder(for: provider, expectedPath: expectedPath)
         let panel = NSOpenPanel()
+        #if APP_STORE
+        panel.title = "Connect \(provider.rawValue)"
+        panel.message = "Select \(folder.lastPathComponent), then click Allow Read Access."
+        panel.prompt = "Allow Read Access"
+        #else
         panel.title = "Add \(provider.rawValue) profile"
         panel.message = provider == .codex
             ? "Choose a CODEX_HOME folder containing auth.json. Use ⇧⌘G to enter a path."
             : "Choose the folder used as CLAUDE_CONFIG_DIR. Use ⇧⌘G to enter a path."
         panel.prompt = "Choose Folder"
+        #endif
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = false
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
+        // Beside the folder, where it can be selected, as ProviderFolderRow does.
+        panel.directoryURL = folder.deletingLastPathComponent()
         guard panel.runModal() == .OK else { return nil }
         return panel.url
+    }
+
+    /// The profile folder the picker opens beside: the account's own, or
+    /// ~/.codex or ~/.claude in the real home. In the sandbox the default
+    /// normalized path names the container, so it maps back to the real home.
+    static func startFolder(for provider: AccountProvider, expectedPath: String? = nil) -> URL {
+        let defaultPath = provider == .codex ? CodexProfile.defaultNormalizedPath : ClaudeProfile.defaultNormalizedPath
+        if let expectedPath, expectedPath != defaultPath { return URL(fileURLWithPath: expectedPath) }
+        return URL(fileURLWithPath: ProfileFolderIdentity.userHome)
+            .appendingPathComponent(provider == .codex ? ".codex" : ".claude")
     }
 
     @MainActor
@@ -156,6 +175,11 @@ struct AddAccountSheet: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                #if APP_STORE
+                Text(ProviderFolder.accessNote)
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                #endif
             }
         } else {
             VStack(alignment: .leading, spacing: 9) {
@@ -293,8 +317,9 @@ struct DetectAccountsSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Detected accounts").font(.system(size: 20, weight: .semibold))
             #if APP_STORE
-            Text("Choose a profile folder to grant access. The App Store edition cannot scan other apps’ folders or processes.")
+            Text("Choose a Claude Code or Codex profile folder to track. \(ProviderFolder.accessNote)")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Add Claude folder…") { chooseFolder(.claude) }
                 Button("Add Codex folder…") { chooseFolder(.codex) }

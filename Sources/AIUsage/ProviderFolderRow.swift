@@ -51,6 +51,10 @@ struct ProviderFolderRow: View {
                     .accessibilityLabel("Connect \(folder.name): choose its folder")
             }
             if choiceError != nil { statusText }
+            Text(ProviderFolder.accessNote)
+                .font(.system(size: 11))
+                .foregroundStyle(Glass.ink(0.62))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
