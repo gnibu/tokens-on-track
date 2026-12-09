@@ -78,6 +78,9 @@ struct SettingsControls: View {
             #endif
             cursorGroup
         case .antigravity:
+            #if APP_STORE
+            DividedRows { ProviderFolderRow(folder: .antigravity) }
+            #endif
             antigravityGroup
         }
     }
@@ -521,8 +524,8 @@ struct SettingsControls: View {
         preferences.openRouterMonthlyBudget = budget
     }
 
-    /// Nothing to configure: the reading comes from the running app, or from
-    /// its saved Google sign-in while it is closed.
+    /// Nothing else to configure: the reading comes from the running app, or
+    /// (direct edition only) from its saved Google sign-in while it is closed.
     private var antigravityGroup: some View {
         let provider = store.report?.providers.first { $0.id == Fetcher.antigravityID }
         let live = provider.map { $0.ok && !$0.stale } ?? false
@@ -533,7 +536,7 @@ struct SettingsControls: View {
                 SettingRow(
                     title: "Connection",
                     subtitle: detail.isEmpty
-                        ? "Reads quota from Antigravity, or its saved sign-in when it is closed"
+                        ? Self.antigravitySource
                         : detail.joined(separator: " · ")
                 ) {
                     HStack(spacing: 6) {
@@ -548,6 +551,12 @@ struct SettingsControls: View {
             }
         }
     }
+
+    #if APP_STORE
+    private static let antigravitySource = "Reads quota from Antigravity while it is open"
+    #else
+    private static let antigravitySource = "Reads quota from Antigravity, or its saved sign-in when it is closed"
+    #endif
 
     private var cursorGroup: some View {
         Group {

@@ -90,6 +90,30 @@ enum ProviderFolderAccessTests {
             access.remove(.codex)
             require(!access.isSelected(.codex), "remove forgets the grant")
             expectFailure("removed grant") { try access.withFile(for: .codex) { _ in fatalError("read after remove") } }
+
+            // Antigravity: ~/.gemini holds the app's or the IDE's data folder;
+            // the address file inside is named after a port, so the folder
+            // itself is handed over.
+            expectFailure("folder without Antigravity data") { try access.select(root, for: .antigravity) }
+            require(!access.isSelected(.antigravity), "a folder without Antigravity data is not saved")
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent(AntigravityServer.ideFolder), withIntermediateDirectories: true
+            )
+            try access.select(root, for: .antigravity)
+            require(access.isSelected(.antigravity), "the IDE's data folder alone proves ~/.gemini")
+            let granted = try access.withFolder(for: .antigravity) { url in
+                require(starts == stops + 1, "scope is held while the folder is read")
+                return url.path
+            }
+            require(granted == root.path, "the granted folder is handed over")
+            require(access.status(.antigravity) == "Read-only access allowed", "a granted ~/.gemini reads as allowed")
+            require(access.grantedPath(.antigravity) == root.path, "the row names the folder actually granted, not the suggestion")
+            require(ProviderFolderRow.abbreviated(ProfileFolderIdentity.userHome + "/.gemini") == "~/.gemini", "the granted path is shown from ~")
+            require(ProviderFolder.cursor.notGrantedLabel != "Not connected", "Cursor without its folder may still be connected by a saved key")
+            require(starts == stops, "folder read releases scope")
+            let home = ProfileFolderIdentity.userHome
+            require(ProviderFolder.antigravity.suggestedURL.path == home + "/.gemini", "the picker opens in the real ~/.gemini")
+            require(ProviderFolder.cursor.suggestedURL.path == home + "/Library/Application Support/Cursor/User/globalStorage", "the picker opens in Cursor's folder")
         } catch { fatalError("Folder access tests: \(error)") }
     }
 

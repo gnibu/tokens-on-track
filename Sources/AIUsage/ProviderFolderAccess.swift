@@ -37,13 +37,51 @@ enum ProfileFolderIdentity {
 }
 
 enum ProviderFolder: String, CaseIterable {
-    case codex, cursor
+    case codex, cursor, antigravity
 
-    var name: String { self == .codex ? "Codex" : "Cursor" }
-    var fileName: String { self == .codex ? "auth.json" : "state.vscdb" }
-    var suggestedPath: String {
-        self == .codex ? "~/.codex" : "~/Library/Application Support/Cursor/User/globalStorage"
+    var name: String {
+        switch self {
+        case .codex: return "Codex"
+        case .cursor: return "Cursor"
+        case .antigravity: return "Antigravity"
+        }
     }
+
+    /// What the grant is read for; its presence also proves the right folder.
+    var fileName: String {
+        switch self {
+        case .codex: return "auth.json"
+        case .cursor: return "state.vscdb"
+        // The app's data folder; the IDE's sits beside it as antigravity-ide.
+        case .antigravity: return "antigravity"
+        }
+    }
+
+    /// Any of these in the chosen folder makes it the right one.
+    var markers: [String] {
+        self == .antigravity ? [AntigravityServer.appFolder, AntigravityServer.ideFolder] : [fileName]
+    }
+
+    var suggestedPath: String {
+        switch self {
+        case .codex: return "~/.codex"
+        case .cursor: return "~/Library/Application Support/Cursor/User/globalStorage"
+        case .antigravity: return "~/.gemini"
+        }
+    }
+
+    /// The suggested folder in the real home, where the open panel starts.
+    var suggestedURL: URL {
+        URL(fileURLWithPath: ProfileFolderIdentity.userHome)
+            .appendingPathComponent(String(suggestedPath.dropFirst(2)))
+    }
+
+    /// The row's label before a grant. Cursor also reads a key saved in
+    /// Settings, so a missing folder does not make it disconnected.
+    var notGrantedLabel: String {
+        self == .antigravity ? "Not connected" : "\(name) app folder not allowed"
+    }
+
     var bookmarkKey: String { "providerFolder.\(rawValue)" }
 }
 
@@ -106,8 +144,10 @@ final class ProviderFolderAccess: @unchecked Sendable {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
               isDirectory.boolValue,
-              FileManager.default.isReadableFile(atPath: url.appendingPathComponent(folder.fileName).path)
-        else { throw AccessError.wrongFolder(folder.fileName) }
+              folder.markers.contains(where: {
+                  FileManager.default.isReadableFile(atPath: url.appendingPathComponent($0).path)
+              })
+        else { throw AccessError.wrongFolder(folder.markers.joined(separator: " or ")) }
         // Keep the previous grant if validation or bookmark creation fails.
         let data = try bookmarks.create(url)
         defaults.set(data, forKey: folder.bookmarkKey)
@@ -120,13 +160,21 @@ final class ProviderFolderAccess: @unchecked Sendable {
     }
 
     func withFile<T>(for folder: ProviderFolder, _ read: (URL) throws -> T) throws -> T {
+        try withFolder(for: folder) { url in
+            let file = url.appendingPathComponent(folder.fileName)
+            guard FileManager.default.isReadableFile(atPath: file.path) else { throw AccessError.missingFile(folder) }
+            return try read(file)
+        }
+    }
+
+    /// The granted folder itself, for providers whose file name changes
+    /// (Antigravity names its address file after the port).
+    func withFolder<T>(for folder: ProviderFolder, _ read: (URL) throws -> T) throws -> T {
         let url = try startAccess(folder)
         defer { bookmarks.stop(url) }
-        let file = url.appendingPathComponent(folder.fileName)
-        guard FileManager.default.isReadableFile(atPath: file.path) else { throw AccessError.missingFile(folder) }
         // Read outside the lock: Cursor's read runs sqlite3, and the main
         // thread's status checks must not wait behind it.
-        return try read(file)
+        return try read(url)
     }
 
     /// Resolves the grant and starts its scope; the caller must stop it.
@@ -148,8 +196,17 @@ final class ProviderFolderAccess: @unchecked Sendable {
         return resolved.url
     }
 
+    /// The folder actually granted, which may differ from the suggestion.
+    func grantedPath(_ folder: ProviderFolder) -> String? {
+        try? withFolder(for: folder) { $0.path }
+    }
+
     func status(_ folder: ProviderFolder) -> String {
-        do { return try withFile(for: folder) { _ in "Read-only access allowed" } }
+        let allowed = "Read-only access allowed"
+        do {
+            if folder == .antigravity { return try withFolder(for: folder) { _ in allowed } }
+            return try withFile(for: folder) { _ in allowed }
+        }
         catch { return error.localizedDescription }
     }
 }

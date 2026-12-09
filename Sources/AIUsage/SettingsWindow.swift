@@ -124,15 +124,12 @@ struct SettingsAccount: Identifiable {
                 provider: provider, connection: .codex(entry)
             )
         }
-        var others: [(String, String, Connection)] = [
+        let others: [(String, String, Connection)] = [
             (Fetcher.openCodeGoID, "opencode-go", .openCodeGo),
             (Fetcher.openRouterID, "openrouter", .openRouter),
             (Fetcher.cursorID, "cursor", .cursor),
+            (Fetcher.antigravityID, "antigravity", .antigravity),
         ]
-        #if !APP_STORE
-        // Read from the running app or another app's Keychain item; the sandbox reaches neither.
-        others.append((Fetcher.antigravityID, "antigravity", .antigravity))
-        #endif
         return claude + codex + others.map { id, kind, connection in
             SettingsAccount(id: id, kind: kind, brand: id, name: id,
                             provider: providers.first { $0.id == id }, connection: connection)

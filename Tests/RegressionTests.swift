@@ -75,9 +75,15 @@ enum RegressionTests {
         testAntigravitySummaryBecomesGroupWindows()
         testAntigravityModelQuotasPoolByGroup()
         testAntigravityPlanPrefersTier()
-        testAntigravityServerIsFound()
+        testAntigravityDaemonFileIsRead()
+        #if APP_STORE
+        testAntigravityStoreFetchWithoutLiveServer()
+        #endif
         testAntigravityProviderPresentation()
+        #if !APP_STORE
+        testAntigravityServerIsFound()
         testAntigravitySignInIsParsed()
+        #endif
         testCursorSummaryBecomesCycleWindows()
         testCursorSummaryOmitsZeroBreakdown()
         testCursorProSpendUnderOneThousandCents()
@@ -1137,8 +1143,100 @@ enum RegressionTests {
         let pro: [String: Any] = ["userStatus": ["planStatus": ["planInfo": ["planName": "Pro"]]]]
         check(AntigravityUsage.plan(from: pro) == "PRO", "planInfo must back up a missing tier")
         check(AntigravityUsage.plan(from: ["code": 16]) == nil, "an error answer has no plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
     }
 
+    /// The Store edition's only way in: the address file the language server
+    /// writes, read from the granted ~/.gemini.
+    private static func testAntigravityDaemonFileIsRead() {
+        // Captured from Antigravity 2.39 (token replaced).
+        let live = Data(#"{"pid":97848,"httpsPort":52336,"httpPort":52337,"lsVersion":"2.39.0","csrfToken":"tok-1"}"#.utf8)
+        let found = AntigravityServer.daemonEndpoint(fromFile: live)
+        check(found?.port == 52337 && found?.token == "tok-1", "the plain-HTTP port and the CSRF token must be read: \(String(describing: found))")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data(#"{"httpPort":52337}"#.utf8)) == nil, "no token means no request")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data(#"{"httpsPort":1,"csrfToken":"t"}"#.utf8)) == nil, "the HTTPS port alone is not used: it needs certificate trust")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data("not json".utf8)) == nil, "a damaged file is no server")
+
+        let gemini = FileManager.default.temporaryDirectory.appendingPathComponent("gemini-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: gemini) }
+        func write(_ folder: String, _ name: String, age: TimeInterval) {
+            let daemon = gemini.appendingPathComponent(folder).appendingPathComponent("daemon")
+            try? FileManager.default.createDirectory(at: daemon, withIntermediateDirectories: true)
+            let file = daemon.appendingPathComponent(name)
+            try? live.write(to: file)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: file.path)
+        }
+        write("antigravity-ide", "hub_1.json", age: 3600)  // left by a crashed IDE
+        write("antigravity", "hub_2.json", age: 10)
+        write("antigravity", "notes.json", age: 0)
+        write("other", "hub_3.json", age: 0)
+        let names = AntigravityServer.daemonFiles(in: gemini).map(\.lastPathComponent)
+        check(names == ["hub_2.json", "hub_1.json"], "address files of the app and the IDE, newest first, and nothing else: \(names)")
+        check(AntigravityServer.daemonFiles(in: gemini.appendingPathComponent("missing")).isEmpty, "no folder means no server")
+    }
+
+    #if APP_STORE
+    /// The Store fetch end to end, short of a live server: no grant asks for
+    /// the folder; an address file left by a crashed server means closed, not
+    /// unreachable (which would drive the offline retry).
+    private static func testAntigravityStoreFetchWithoutLiveServer() {
+        func fetch() -> Provider {
+            let done = DispatchSemaphore(value: 0)
+            nonisolated(unsafe) var result: Provider?
+            Task.detached {
+                result = await Fetcher.fetchAntigravity()
+                done.signal()
+            }
+            done.wait()
+            return result!
+        }
+        let access = ProviderFolderAccess.shared
+        access.remove(.antigravity)
+        let none = fetch()
+        check(!none.ok && !none.loggedIn && none.error == Fetcher.antigravityChooseFolderMessage, "without a grant the Store edition must ask for ~/.gemini: \(String(describing: none.error))")
+
+        let gemini = FileManager.default.temporaryDirectory.appendingPathComponent("gemini-\(UUID().uuidString)")
+        defer {
+            access.remove(.antigravity)
+            try? FileManager.default.removeItem(at: gemini)
+        }
+        let daemon = gemini.appendingPathComponent(AntigravityServer.appFolder).appendingPathComponent("daemon")
+        try? FileManager.default.createDirectory(at: daemon, withIntermediateDirectories: true)
+        // Port 1 on loopback refuses at once, as a crashed server's port does.
+        try? Data(#"{"pid":1,"httpPort":1,"csrfToken":"stale"}"#.utf8).write(to: daemon.appendingPathComponent("hub_1.json"))
+        do { try access.select(gemini, for: .antigravity) } catch {
+            check(false, "a folder holding Antigravity data must be accepted: \(error)")
+            return
+        }
+        let stale = fetch()
+        check(!stale.ok && !stale.loggedIn, "a stale address file is no account")
+        check(stale.error == AntigravityUsage.notRunningMessage && !stale.unreachable, "a stale address file means Antigravity is closed, not unreachable: \(String(describing: stale.error)) unreachable=\(stale.unreachable)")
+
+        // A server that takes the connection but never answers is stuck, not
+        // gone: it stays unreachable, so the one-minute retry still applies.
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        defer { Darwin.close(listener) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, length) == 0 && listen(listener, 4) == 0 && getsockname(listener, $0, &length) == 0
+            }
+        }
+        check(bound, "a loopback listener for the stuck-server case")
+        let port = Int(UInt16(bigEndian: address.sin_port))
+        try? Data(#"{"httpPort":\#(port),"csrfToken":"live"}"#.utf8).write(to: daemon.appendingPathComponent("hub_1.json"))
+        let stuck = fetch()
+        check(stuck.unreachable && stuck.error == AntigravityUsage.notAnsweringMessage, "a server that never answers stays unreachable: \(String(describing: stuck.error)) unreachable=\(stuck.unreachable)")
+    }
+    #endif
+
+    #if !APP_STORE
+    // Direct edition only: process discovery and the saved-sign-in fallback.
     private static func testAntigravityServerIsFound() {
         let list = """
           101 /Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --override_ide_name antigravity --app_data_dir antigravity
@@ -1183,8 +1281,6 @@ enum RegressionTests {
         check(AntigravitySignIn.project(fromCodeAssist: assist) == "proj-1", "the quota call needs the Cloud Code project")
         check(AntigravitySignIn.project(fromCodeAssist: ["cloudaicompanionProject": ["id": "proj-2"]]) == "proj-2", "a project may come as an object")
         check(AntigravityUsage.plan(fromCodeAssist: assist) == "FREE", "the starter quota is the free plan")
-        check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
-        check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
 
         let form = String(decoding: AntigravitySignIn.refreshForm(refreshToken: "1//a+b=c&d", clientSecret: "GOCSPX-x"), as: UTF8.self)
         check(form.contains("refresh_token=1//a%2Bb%3Dc%26d"), "a refresh token must survive form encoding intact: \(form)")
@@ -1194,6 +1290,8 @@ enum RegressionTests {
         let wrong = Data("xxGOCSPX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAyy".utf8)
         check(AntigravitySignIn.clientSecret(in: wrong) == nil, "a client secret whose fingerprint does not match must not be used")
     }
+
+    #endif
 
     private static func testAntigravityProviderPresentation() {
         let provider = Fetcher.antigravityProvider()
