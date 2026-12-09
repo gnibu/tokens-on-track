@@ -1183,6 +1183,10 @@ enum RegressionTests {
         check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
         check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
 
+        let form = String(decoding: AntigravitySignIn.refreshForm(refreshToken: "1//a+b=c&d", clientSecret: "GOCSPX-x"), as: UTF8.self)
+        check(form.contains("refresh_token=1//a%2Bb%3Dc%26d"), "a refresh token must survive form encoding intact: \(form)")
+        check(form.hasSuffix("&grant_type=refresh_token"), "the refresh request must ask for a refresh grant")
+
         // A fake secret of the right shape: only the fingerprinted one is taken.
         let wrong = Data("xxGOCSPX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAyy".utf8)
         check(AntigravitySignIn.clientSecret(in: wrong) == nil, "a client secret whose fingerprint does not match must not be used")

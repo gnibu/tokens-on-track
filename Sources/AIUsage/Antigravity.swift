@@ -295,6 +295,23 @@ enum AntigravitySignIn {
         return Token(accessToken: access, refreshToken: refresh, expiry: date(token["expiry"]))
     }
 
+    /// Form-encoded refresh request. URLComponents leaves `+` alone, which a
+    /// form decoder reads as a space, so it is escaped here.
+    static func refreshForm(refreshToken: String, clientSecret: String) -> Data {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "+&=")
+        let fields = [
+            ("client_id", clientID),
+            ("client_secret", clientSecret),
+            ("refresh_token", refreshToken),
+            ("grant_type", "refresh_token"),
+        ]
+        let body = fields.map { name, value in
+            "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
+        }.joined(separator: "&")
+        return Data(body.utf8)
+    }
+
     static func project(fromCodeAssist data: [String: Any]) -> String? {
         if let id = nonEmpty(data["cloudaicompanionProject"]) { return id }
         return nonEmpty((data["cloudaicompanionProject"] as? [String: Any])?["id"])
@@ -489,17 +506,10 @@ extension Fetcher {
         if saved.isFresh(at: Date()), let access = saved.accessToken { return access }
         guard let refresh = saved.refreshToken else { throw AntigravitySignInError.expired }
         guard let secret = antigravityClientSecret() else { throw AntigravitySignInError.noClient }
-        var form = URLComponents()
-        form.queryItems = [
-            URLQueryItem(name: "client_id", value: AntigravitySignIn.clientID),
-            URLQueryItem(name: "client_secret", value: secret),
-            URLQueryItem(name: "refresh_token", value: refresh),
-            URLQueryItem(name: "grant_type", value: "refresh_token"),
-        ]
         let answer = try await antigravityRequest(
             AntigravitySignIn.tokenURL, session: .shared,
             headers: ["Content-Type": "application/x-www-form-urlencoded"],
-            body: Data((form.percentEncodedQuery ?? "").utf8)
+            body: AntigravitySignIn.refreshForm(refreshToken: refresh, clientSecret: secret)
         )
         if answer.code == 400 || answer.code == 401 { throw AntigravitySignInError.expired }
         guard (200..<300).contains(answer.code) else { throw HTTPStatus(code: answer.code) }
