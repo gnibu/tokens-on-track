@@ -114,6 +114,12 @@ enum ProviderFolderAccessTests {
             let home = ProfileFolderIdentity.userHome
             require(ProviderFolder.antigravity.suggestedURL.path == home + "/.gemini", "the picker opens in the real ~/.gemini")
             require(ProviderFolder.cursor.suggestedURL.path == home + "/Library/Application Support/Cursor/User/globalStorage", "the picker opens in Cursor's folder")
+            require(AccountFolderPicker.startFolder(for: .codex).path == home + "/.codex", "the Codex picker opens beside the real ~/.codex")
+            require(AccountFolderPicker.startFolder(for: .claude, expectedPath: ClaudeProfile.defaultNormalizedPath).path == home + "/.claude",
+                    "the default Claude profile maps to the real home, not the container")
+            require(AccountFolderPicker.startFolder(for: .codex, expectedPath: "/tmp/work-codex").path == "/tmp/work-codex",
+                    "choosing again opens beside the account's own folder")
+            require(ProviderFolder.cursor.notGrantedLabel.hasPrefix("Select"), "Cursor's missing folder reads as a step, not an error")
         } catch { fatalError("Folder access tests: \(error)") }
     }
 

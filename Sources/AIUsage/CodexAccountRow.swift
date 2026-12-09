@@ -25,14 +25,21 @@ struct CodexAccountRow: View {
                 .foregroundStyle(Glass.ink(0.62))
                 .fixedSize(horizontal: false, vertical: true)
             #if APP_STORE
-            GlassButton(label: "Choose folder again…", systemImage: "folder") {
-                guard let url = AccountFolderPicker.choose(for: .codex) else { return }
+            let granted = CodexAccountAccess.shared.isSelected(entry.normalizedPath)
+            GlassButton(label: granted ? "Choose folder again…" : "Connect Codex…", systemImage: "folder", prominent: !granted) {
+                guard let url = AccountFolderPicker.choose(for: .codex, expectedPath: entry.normalizedPath) else { return }
                 do {
                     let path = try AccountFolderPicker.save(url, for: .codex, expectedPath: entry.normalizedPath)
                     _ = DetectedAccount(provider: .codex, path: path).add()
                     folderError = nil
                     store.connectionsChanged()
                 } catch { folderError = error.localizedDescription }
+            }
+            if !granted {
+                Text(ProviderFolder.accessNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Glass.ink(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             #endif
             GlassLink(title: "Remove account…") { confirmingRemoval = true }
