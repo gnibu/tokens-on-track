@@ -24,8 +24,10 @@ enum SettingsTests {
         guard let first = app.windows.first(where: { $0.title == "Tokens on Track Settings" }) else {
             fail("Settings must open a regular window")
         }
-        let frame = NSRect(x: 120, y: 140, width: 950, height: 620)
-        first.setFrame(frame, display: false)
+        first.setFrame(NSRect(x: 120, y: 140, width: 950, height: 620), display: false)
+        // The window server may move or shrink it to fit the screen (CI's is
+        // small): reopening must keep whatever frame the window took.
+        let frame = first.frame
         first.close()
         settings.show()
         let windows = app.windows.filter { $0.title == "Tokens on Track Settings" }
