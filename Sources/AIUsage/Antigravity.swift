@@ -463,7 +463,13 @@ extension Fetcher {
             }
             return provider
         }
-        return await fetchAntigravityLocal(servers: servers)
+        let provider = await fetchAntigravityLocal(servers: servers)
+        // Unlike a listed process, an address file outlives a crashed server:
+        // no answer on any port means Antigravity is closed, not unreachable.
+        guard provider.unreachable else { return provider }
+        var closed = antigravityProvider()
+        closed.error = AntigravityUsage.notRunningMessage
+        return closed
     }
     #endif
 

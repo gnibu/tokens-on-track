@@ -76,6 +76,9 @@ enum RegressionTests {
         testAntigravityModelQuotasPoolByGroup()
         testAntigravityPlanPrefersTier()
         testAntigravityDaemonFileIsRead()
+        #if APP_STORE
+        testAntigravityStoreFetchWithoutLiveServer()
+        #endif
         testAntigravityProviderPresentation()
         #if !APP_STORE
         testAntigravityServerIsFound()
@@ -1172,6 +1175,45 @@ enum RegressionTests {
         check(names == ["hub_2.json", "hub_1.json"], "address files of the app and the IDE, newest first, and nothing else: \(names)")
         check(AntigravityServer.daemonFiles(in: gemini.appendingPathComponent("missing")).isEmpty, "no folder means no server")
     }
+
+    #if APP_STORE
+    /// The Store fetch end to end, short of a live server: no grant asks for
+    /// the folder; an address file left by a crashed server means closed, not
+    /// unreachable (which would drive the offline retry).
+    private static func testAntigravityStoreFetchWithoutLiveServer() {
+        func fetch() -> Provider {
+            let done = DispatchSemaphore(value: 0)
+            nonisolated(unsafe) var result: Provider?
+            Task.detached {
+                result = await Fetcher.fetchAntigravity()
+                done.signal()
+            }
+            done.wait()
+            return result!
+        }
+        let access = ProviderFolderAccess.shared
+        access.remove(.antigravity)
+        let none = fetch()
+        check(!none.ok && !none.loggedIn && none.error == Fetcher.antigravityChooseFolderMessage, "without a grant the Store edition must ask for ~/.gemini: \(String(describing: none.error))")
+
+        let gemini = FileManager.default.temporaryDirectory.appendingPathComponent("gemini-\(UUID().uuidString)")
+        defer {
+            access.remove(.antigravity)
+            try? FileManager.default.removeItem(at: gemini)
+        }
+        let daemon = gemini.appendingPathComponent(AntigravityServer.appFolder).appendingPathComponent("daemon")
+        try? FileManager.default.createDirectory(at: daemon, withIntermediateDirectories: true)
+        // Port 1 on loopback refuses at once, as a crashed server's port does.
+        try? Data(#"{"pid":1,"httpPort":1,"csrfToken":"stale"}"#.utf8).write(to: daemon.appendingPathComponent("hub_1.json"))
+        do { try access.select(gemini, for: .antigravity) } catch {
+            check(false, "a folder holding Antigravity data must be accepted: \(error)")
+            return
+        }
+        let stale = fetch()
+        check(!stale.ok && !stale.loggedIn, "a stale address file is no account")
+        check(stale.error == AntigravityUsage.notRunningMessage && !stale.unreachable, "a stale address file means Antigravity is closed, not unreachable: \(String(describing: stale.error)) unreachable=\(stale.unreachable)")
+    }
+    #endif
 
     #if !APP_STORE
     // Direct edition only: process discovery and the saved-sign-in fallback.
