@@ -463,20 +463,24 @@ extension Fetcher {
             }
             return provider
         }
-        let provider = await fetchAntigravityLocal(servers: servers)
-        // Unlike a listed process, an address file outlives a crashed server:
-        // no answer on any port means Antigravity is closed, not unreachable.
-        guard provider.unreachable else { return provider }
-        var closed = antigravityProvider()
-        closed.error = AntigravityUsage.notRunningMessage
-        return closed
+        // Unlike a listed process, an address file outlives a crashed server.
+        return await fetchAntigravityLocal(servers: servers, refusedMeansClosed: true)
     }
     #endif
 
-    private static func fetchAntigravityLocal(servers: [AntigravityEndpoint]) async -> Provider {
+    /// `refusedMeansClosed`: when every port refuses the connection, the
+    /// servers are gone rather than stuck, so say Antigravity is not running
+    /// instead of unreachable. A timeout still counts as unreachable, which
+    /// keeps the one-minute retry.
+    private static func fetchAntigravityLocal(
+        servers: [AntigravityEndpoint],
+        refusedMeansClosed: Bool = false
+    ) async -> Provider {
         var provider = antigravityProvider()
         provider.error = AntigravityUsage.notRunningMessage
         guard !servers.isEmpty else { return provider }
+        let closed = provider
+        var everyPortRefused = true
         // Not logged in yet: a running server proves no account until it
         // hands back a quota, so a signed-out Antigravity stays hidden.
         provider.credentialSource = .antigravityApp
@@ -489,10 +493,17 @@ extension Fetcher {
             for port in server.ports {
                 // Any HTTP answer marks the right port; a TLS or connection
                 // error is one of the server's other listeners.
-                guard let summary = try? await antigravityPost(
-                    AntigravityServer.summaryPath, body: ["forceRefresh": true],
-                    server: server, port: port
-                ) else { continue }
+                let summary: (code: Int, json: [String: Any])
+                do {
+                    summary = try await antigravityPost(
+                        AntigravityServer.summaryPath, body: ["forceRefresh": true],
+                        server: server, port: port
+                    )
+                } catch {
+                    if (error as? URLError)?.code != .cannotConnectToHost { everyPortRefused = false }
+                    continue
+                }
+                everyPortRefused = false
                 let status = try? await antigravityPost(
                     AntigravityServer.userStatusPath, body: AntigravityServer.metadataBody,
                     server: server, port: port
@@ -521,7 +532,7 @@ extension Fetcher {
                 return provider
             }
         }
-        return provider
+        return refusedMeansClosed && everyPortRefused ? closed : provider
     }
 
     private struct AntigravityEndpoint {

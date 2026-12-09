@@ -68,9 +68,11 @@ Measured on 2026-12-09 with a harness compiled from `Sources/AIUsage` with
   Store build has no `URLSessionDelegate` trust override (`LoopbackTrust` is
   direct-only). Antigravity's plain-HTTP port made it unnecessary.
 
-Every provider here already talks to undocumented first-party endpoints
-(see `docs/app-store-release.md`, 5.2). A new provider must not make that worse:
-the user's own data, read through a way in from the table, is the line.
+Claude, Codex, Cursor's personal usage and Antigravity already use undocumented
+first-party endpoints (README, "How it works"; `docs/app-store-release.md`,
+5.2); OpenRouter and Cursor's Admin key use documented ones. Prefer a documented
+API when one exists. Otherwise a new provider must not make that worse: the
+user's own data, read through a way in from the table, is the line.
 
 ## Before the PR: the proof loop
 

@@ -1212,6 +1212,26 @@ enum RegressionTests {
         let stale = fetch()
         check(!stale.ok && !stale.loggedIn, "a stale address file is no account")
         check(stale.error == AntigravityUsage.notRunningMessage && !stale.unreachable, "a stale address file means Antigravity is closed, not unreachable: \(String(describing: stale.error)) unreachable=\(stale.unreachable)")
+
+        // A server that takes the connection but never answers is stuck, not
+        // gone: it stays unreachable, so the one-minute retry still applies.
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        defer { Darwin.close(listener) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, length) == 0 && listen(listener, 4) == 0 && getsockname(listener, $0, &length) == 0
+            }
+        }
+        check(bound, "a loopback listener for the stuck-server case")
+        let port = Int(UInt16(bigEndian: address.sin_port))
+        try? Data(#"{"httpPort":\#(port),"csrfToken":"live"}"#.utf8).write(to: daemon.appendingPathComponent("hub_1.json"))
+        let stuck = fetch()
+        check(stuck.unreachable && stuck.error == AntigravityUsage.notAnsweringMessage, "a server that never answers stays unreachable: \(String(describing: stuck.error)) unreachable=\(stuck.unreachable)")
     }
     #endif
 

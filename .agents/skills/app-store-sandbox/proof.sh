@@ -43,13 +43,20 @@ echo "== Direct-only code absent from the Store binary"
 # Only strings of 16+ bytes can be found: Swift stores shorter literals
 # (such as "/bin/ps") inline in the code, where strings(1) cannot see them.
 BINARY="$APP/Contents/MacOS/AIUsage"
+# Extracted on its own line so a failed strings(1) stops the script (set -e)
+# instead of reading as "no markers found".
+strings -a "$BINARY" > .build/store-strings.txt
+if ! grep -q "RetrieveUserQuotaSummary" .build/store-strings.txt; then
+    echo "FAIL: could not read strings from $BINARY" >&2
+    exit 1
+fi
 status=0
 for marker in \
     "apps.googleusercontent.com" \
     "daily-cloudcode-pa.googleapis.com" \
     "/Applications/Antigravity.app" \
     "ANTIGRAVITY_SERVER_CSRF_TOKEN"; do
-    if strings -a "$BINARY" | grep -q -- "$marker"; then
+    if grep -q -- "$marker" .build/store-strings.txt; then
         echo "FAIL: found '$marker' — direct-only code leaked into the Store build" >&2
         status=1
     fi
