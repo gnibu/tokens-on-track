@@ -403,11 +403,14 @@ extension Fetcher {
         provider.error = AntigravityUsage.notRunningMessage
         let servers = antigravityServers()
         guard !servers.isEmpty else { return provider }
-        provider.loggedIn = true
+        // Not logged in yet: a running server proves no account until it
+        // hands back a quota, so a signed-out Antigravity stays hidden.
         provider.credentialSource = .antigravityApp
         provider.error = AntigravityUsage.notAnsweringMessage
         provider.unreachable = true
 
+        // The app and the IDE can both be running, each with several
+        // listeners: keep going until one of them has a quota.
         for server in servers {
             for port in server.ports {
                 // Any HTTP answer marks the right port; a TLS or connection
@@ -432,10 +435,15 @@ extension Fetcher {
                     windows = AntigravityUsage.modelWindows(from: configs.json)
                 }
                 provider.unreachable = false
+                guard !windows.isEmpty else {
+                    provider.error = AntigravityUsage.emptyNote(for: summary.code)
+                    continue
+                }
                 provider.plan = status.flatMap { AntigravityUsage.plan(from: $0.json) }
                 provider.windows = windows
-                provider.ok = !windows.isEmpty
-                provider.error = windows.isEmpty ? AntigravityUsage.emptyNote(for: summary.code) : nil
+                provider.loggedIn = true
+                provider.ok = true
+                provider.error = nil
                 return provider
             }
         }
@@ -444,11 +452,12 @@ extension Fetcher {
 
     /// Nil when there is no saved sign-in, so the local reason stands.
     private static func fetchAntigravitySignIn() async -> Provider? {
-        guard let raw = keychainSecret(
+        // Kept for the launch once read, so a one-time Allow is not asked
+        // for on every refresh; forgotten when Google rejects it.
+        guard let raw = grantedKeychainSecret(
             service: AntigravitySignIn.keychainService,
             account: AntigravitySignIn.keychainAccount
-        ).flatMap({ String(data: $0, encoding: .utf8) }),
-            let saved = AntigravitySignIn.token(fromKeychainValue: raw)
+        ), let saved = AntigravitySignIn.token(fromKeychainValue: raw)
         else { return nil }
 
         var provider = antigravityProvider()
@@ -477,9 +486,12 @@ extension Fetcher {
             provider.ok = !provider.windows.isEmpty
             provider.error = provider.ok ? nil : "no limit data"
         } catch let error as AntigravitySignInError {
+            if error == .expired { forgetGrantedKeychainSecret(raw) }
             provider.error = error.message
         } catch let error as HTTPStatus {
-            provider.error = error.code == 401 || error.code == 403
+            let rejected = error.code == 401 || error.code == 403
+            if rejected { forgetGrantedKeychainSecret(raw) }
+            provider.error = rejected
                 ? AntigravitySignInError.expired.message
                 : note(for: error.code, refreshWith: "Antigravity")
             provider.unreachable = error.code >= 500
