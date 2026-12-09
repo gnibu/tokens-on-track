@@ -265,6 +265,9 @@ enum RegressionTests {
         Fetcher.forgetGrantedKeychainSecret("tot-secret")
         _ = Fetcher.grantedKeychainSecret(service: service, security: fake)
         check(runCount() == 2, "a stale secret must be read from its item again")
+        Fetcher.forgetGrantedKeychainItem(service: service)
+        _ = Fetcher.grantedKeychainSecret(service: service, security: fake)
+        check(runCount() == 3, "a forgotten item must be read again, as after an account switch")
         Fetcher.forgetGrantedKeychainSecret("tot-secret")
     }
 

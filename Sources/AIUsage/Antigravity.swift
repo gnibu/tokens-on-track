@@ -392,7 +392,12 @@ extension Fetcher {
         return provider
         #else
         let local = await fetchAntigravityLocal()
-        if local.ok { return local }
+        if local.ok {
+            // Switching accounts happens in the open app: the next fallback
+            // must read the sign-in it saved, not the one kept from before.
+            forgetAntigravitySignIn()
+            return local
+        }
         return await fetchAntigravitySignIn() ?? local
         #endif
     }
@@ -457,8 +462,12 @@ extension Fetcher {
         guard let raw = grantedKeychainSecret(
             service: AntigravitySignIn.keychainService,
             account: AntigravitySignIn.keychainAccount
-        ), let saved = AntigravitySignIn.token(fromKeychainValue: raw)
-        else { return nil }
+        ) else { return nil }
+        guard let saved = AntigravitySignIn.token(fromKeychainValue: raw) else {
+            // A damaged item is read again once Antigravity rewrites it.
+            forgetAntigravitySignIn()
+            return nil
+        }
 
         var provider = antigravityProvider()
         provider.loggedIn = true
@@ -486,11 +495,11 @@ extension Fetcher {
             provider.ok = !provider.windows.isEmpty
             provider.error = provider.ok ? nil : "no limit data"
         } catch let error as AntigravitySignInError {
-            if error == .expired { forgetGrantedKeychainSecret(raw) }
+            if error == .expired { forgetAntigravitySignIn() }
             provider.error = error.message
         } catch let error as HTTPStatus {
             let rejected = error.code == 401 || error.code == 403
-            if rejected { forgetGrantedKeychainSecret(raw) }
+            if rejected { forgetAntigravitySignIn() }
             provider.error = rejected
                 ? AntigravitySignInError.expired.message
                 : note(for: error.code, refreshWith: "Antigravity")
@@ -500,6 +509,13 @@ extension Fetcher {
             provider.unreachable = true
         }
         return provider
+    }
+
+    private static func forgetAntigravitySignIn() {
+        forgetGrantedKeychainItem(
+            service: AntigravitySignIn.keychainService,
+            account: AntigravitySignIn.keychainAccount
+        )
     }
 
     private enum AntigravitySignInError: Error {

@@ -1215,6 +1215,11 @@ enum Fetcher {
         grantedKeychainSecrets.withLock { $0 = $0.filter { $0.value != secret } }
     }
 
+    /// An item whose kept copy may be out of date is read from it again next time.
+    static func forgetGrantedKeychainItem(service: String, account: String? = nil) {
+        grantedKeychainSecrets.withLock { $0["\(service)|\(account ?? "")"] = nil }
+    }
+
     private static func codexAuthData(entry: CodexProfile.Entry) -> Data? {
         #if APP_STORE
         return try? CodexAccountAccess.shared.authData(for: entry)
