@@ -438,7 +438,7 @@ extension Fetcher {
     }
 
     #if APP_STORE
-    static let antigravityChooseFolderMessage = "Choose the ~/.gemini folder in Settings"
+    static let antigravityChooseFolderMessage = "Allow access to ~/.gemini in Settings"
 
     /// No `ps`, `lsof` or certificate override: the address file in the
     /// granted `~/.gemini` gives the port and token, and the server's plain

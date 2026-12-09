@@ -70,9 +70,10 @@ enum ProviderFolder: String, CaseIterable {
         }
     }
 
-    /// What the open panel promises is the only thing read.
-    var readDescription: String {
-        self == .antigravity ? "the address file Antigravity writes while it runs" : fileName
+    /// The suggested folder in the real home, where the open panel starts.
+    var suggestedURL: URL {
+        URL(fileURLWithPath: ProfileFolderIdentity.userHome)
+            .appendingPathComponent(String(suggestedPath.dropFirst(2)))
     }
 
     var bookmarkKey: String { "providerFolder.\(rawValue)" }

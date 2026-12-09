@@ -108,6 +108,9 @@ enum ProviderFolderAccessTests {
             require(granted == root.path, "the granted folder is handed over")
             require(access.status(.antigravity) == "Read-only access allowed", "a granted ~/.gemini reads as allowed")
             require(starts == stops, "folder read releases scope")
+            let home = ProfileFolderIdentity.userHome
+            require(ProviderFolder.antigravity.suggestedURL.path == home + "/.gemini", "the picker opens in the real ~/.gemini")
+            require(ProviderFolder.cursor.suggestedURL.path == home + "/Library/Application Support/Cursor/User/globalStorage", "the picker opens in Cursor's folder")
         } catch { fatalError("Folder access tests: \(error)") }
     }
 
