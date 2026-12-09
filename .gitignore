@@ -30,3 +30,6 @@ __pycache__/
 
 # Local brainstorming server state and artifacts
 .superpowers/
+
+# local agent scratch: screenshots, design mockups, PR Lens output
+.context/
