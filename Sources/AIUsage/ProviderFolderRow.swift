@@ -42,7 +42,7 @@ struct ProviderFolderRow: View {
     private func chooseFolder() {
         let panel = NSOpenPanel()
         panel.title = "Connect \(folder.name)"
-        panel.message = "Select \(folder.suggestedPath). Tokens on Track only reads \(folder.fileName); it never changes your login. Use ⌘⇧G to enter the folder path."
+        panel.message = "Select \(folder.suggestedPath). Tokens on Track only reads \(folder.readDescription); it never changes your login. Use ⌘⇧G to enter the folder path."
         panel.prompt = "Allow Read Access"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

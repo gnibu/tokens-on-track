@@ -75,9 +75,12 @@ enum RegressionTests {
         testAntigravitySummaryBecomesGroupWindows()
         testAntigravityModelQuotasPoolByGroup()
         testAntigravityPlanPrefersTier()
-        testAntigravityServerIsFound()
+        testAntigravityDaemonFileIsRead()
         testAntigravityProviderPresentation()
+        #if !APP_STORE
+        testAntigravityServerIsFound()
         testAntigravitySignInIsParsed()
+        #endif
         testCursorSummaryBecomesCycleWindows()
         testCursorSummaryOmitsZeroBreakdown()
         testCursorProSpendUnderOneThousandCents()
@@ -1137,8 +1140,41 @@ enum RegressionTests {
         let pro: [String: Any] = ["userStatus": ["planStatus": ["planInfo": ["planName": "Pro"]]]]
         check(AntigravityUsage.plan(from: pro) == "PRO", "planInfo must back up a missing tier")
         check(AntigravityUsage.plan(from: ["code": 16]) == nil, "an error answer has no plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
+        check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
     }
 
+    /// The Store edition's only way in: the address file the language server
+    /// writes, read from the granted ~/.gemini.
+    private static func testAntigravityDaemonFileIsRead() {
+        // Captured from Antigravity 2.39 (token replaced).
+        let live = Data(#"{"pid":97848,"httpsPort":52336,"httpPort":52337,"lsVersion":"2.39.0","csrfToken":"tok-1"}"#.utf8)
+        let found = AntigravityServer.daemonEndpoint(fromFile: live)
+        check(found?.port == 52337 && found?.token == "tok-1", "the plain-HTTP port and the CSRF token must be read: \(String(describing: found))")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data(#"{"httpPort":52337}"#.utf8)) == nil, "no token means no request")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data(#"{"httpsPort":1,"csrfToken":"t"}"#.utf8)) == nil, "the HTTPS port alone is not used: it needs certificate trust")
+        check(AntigravityServer.daemonEndpoint(fromFile: Data("not json".utf8)) == nil, "a damaged file is no server")
+
+        let gemini = FileManager.default.temporaryDirectory.appendingPathComponent("gemini-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: gemini) }
+        func write(_ folder: String, _ name: String, age: TimeInterval) {
+            let daemon = gemini.appendingPathComponent(folder).appendingPathComponent("daemon")
+            try? FileManager.default.createDirectory(at: daemon, withIntermediateDirectories: true)
+            let file = daemon.appendingPathComponent(name)
+            try? live.write(to: file)
+            try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: file.path)
+        }
+        write("antigravity-ide", "hub_1.json", age: 3600)  // left by a crashed IDE
+        write("antigravity", "hub_2.json", age: 10)
+        write("antigravity", "notes.json", age: 0)
+        write("other", "hub_3.json", age: 0)
+        let names = AntigravityServer.daemonFiles(in: gemini).map(\.lastPathComponent)
+        check(names == ["hub_2.json", "hub_1.json"], "address files of the app and the IDE, newest first, and nothing else: \(names)")
+        check(AntigravityServer.daemonFiles(in: gemini.appendingPathComponent("missing")).isEmpty, "no folder means no server")
+    }
+
+    #if !APP_STORE
+    // Direct edition only: process discovery and the saved-sign-in fallback.
     private static func testAntigravityServerIsFound() {
         let list = """
           101 /Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --override_ide_name antigravity --app_data_dir antigravity
@@ -1183,8 +1219,6 @@ enum RegressionTests {
         check(AntigravitySignIn.project(fromCodeAssist: assist) == "proj-1", "the quota call needs the Cloud Code project")
         check(AntigravitySignIn.project(fromCodeAssist: ["cloudaicompanionProject": ["id": "proj-2"]]) == "proj-2", "a project may come as an object")
         check(AntigravityUsage.plan(fromCodeAssist: assist) == "FREE", "the starter quota is the free plan")
-        check(AntigravityUsage.plan(fromCodeAssist: ["currentTier": ["id": "free-tier", "name": "Antigravity"]]) == "FREE", "the product name alone is not a plan")
-        check(AntigravityUsage.plan(fromCodeAssist: ["paidTier": ["name": "Google AI Ultra"]]) == "ULTRA", "a paid tier keeps its name")
 
         let form = String(decoding: AntigravitySignIn.refreshForm(refreshToken: "1//a+b=c&d", clientSecret: "GOCSPX-x"), as: UTF8.self)
         check(form.contains("refresh_token=1//a%2Bb%3Dc%26d"), "a refresh token must survive form encoding intact: \(form)")
@@ -1194,6 +1228,8 @@ enum RegressionTests {
         let wrong = Data("xxGOCSPX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAyy".utf8)
         check(AntigravitySignIn.clientSecret(in: wrong) == nil, "a client secret whose fingerprint does not match must not be used")
     }
+
+    #endif
 
     private static func testAntigravityProviderPresentation() {
         let provider = Fetcher.antigravityProvider()

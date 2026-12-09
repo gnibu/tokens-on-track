@@ -16,6 +16,11 @@ published with generated notes on the
   Antigravity's saved sign-in while it is closed. Nothing to set up; the
   provider appears once Antigravity is signed in.
 
+- Google Antigravity in the App Store edition: choose `~/.gemini` in
+  Settings → Accounts → Antigravity, and the quota is read while Antigravity
+  is open, from the address file its language server writes there. No process
+  inspection, no certificate override, and no use of Antigravity's sign-in.
+
 - A separate Settings window with sidebar sections and an account list beside
   the selected account's details. Open it from the dropdown gear or with ⌘,.
 - Add account accepts Claude/Codex profile folders, Claude setup tokens, and

@@ -224,7 +224,7 @@ bar ring, the dropdown and the desktop card can never disagree.
 | OpenCode Go | app Keychain item, active OpenCode account, `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, or a running Conductor OpenCode process | `GET opencode.ai/zen/go/v1/usage` |
 | OpenRouter | app Keychain item, OpenCode auth, `OPENROUTER_API_KEY`, or a running Conductor OpenCode process | `GET openrouter.ai/api/v1/key` |
 | Cursor | app Keychain item, `CURSOR_API_KEY` / `CURSOR_SESSION_TOKEN`, signed-in Cursor app session, or a running Conductor Cursor process; then, only if none worked, the Cursor app's or Conductor's Keychain item | `GET cursor.com/api/usage-summary` or `POST api.cursor.com/teams/spend` |
-| Antigravity | the running Antigravity app or IDE: its language server's local CSRF token (command line or environment); when it is closed, Antigravity's saved Google sign-in (Keychain item `gemini` / `antigravity`); direct-download build only | `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`, then `GetUserStatus`; or `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` |
+| Antigravity | the running Antigravity app or IDE: its language server's local CSRF token (command line or environment); when it is closed, Antigravity's saved Google sign-in (Keychain item `gemini` / `antigravity`), direct-download build only. The App Store build reads the server's address file, `~/.gemini/antigravity*/daemon/hub_<port>.json`, from a granted `~/.gemini` | `POST https://127.0.0.1:<port>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary` (Store: `http://` on the file's `httpPort`), then `GetUserStatus`; or `POST daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` |
 
 The Claude and Codex endpoints are the same first-party endpoints the CLIs
 themselves call, and both are **undocumented internal APIs**. They can change
@@ -275,8 +275,11 @@ Which windows appear depends on what each API returns for your plan:
   OAuth client. The client secret is read from the installed Antigravity,
   matched by fingerprint, so it is not in this repository. Google does not
   rotate the refresh token, so Antigravity stays signed in. The App Store
-  build, which cannot inspect other processes or read another app's Keychain
-  item, does not offer Antigravity.
+  build cannot inspect other processes or read another app's Keychain item:
+  once you choose `~/.gemini` in Settings, it reads the address file the
+  language server writes there (port and CSRF token) and asks the server over
+  plain HTTP on 127.0.0.1, so it shows Antigravity only while Antigravity is
+  open; the last reading carries over while it is closed.
 
 ## Security
 

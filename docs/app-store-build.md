@@ -67,6 +67,14 @@ Open the menu bar dropdown → **Settings → Connections**:
   section.
 - **OpenRouter:** add your key in its Settings section. Cursor also supports
   a manually entered team Admin key.
+- **Antigravity:** select `~/.gemini`, containing `antigravity` (the app) or
+  `antigravity-ide` (the IDE). While Antigravity runs, its language server
+  writes `daemon/hub_<port>.json` there with its plain-HTTP port and CSRF
+  token; the Store build reads that file and asks the server on
+  `http://127.0.0.1:<port>`. Readings appear only while Antigravity is open;
+  the last one carries over while it is closed. The direct build's fallback
+  (Antigravity's saved Google sign-in and its OAuth client) is not compiled
+  into the Store build.
 
 In the system folder chooser, use **Command–Shift–G** to enter a path. Grants
 are read-only and stored as security-scoped bookmarks. Selecting a folder
@@ -76,8 +84,8 @@ folder or a failed bookmark save also keeps the previous grant. Use **Remove**
 to forget access, or **Choose again** when permissions expire or are revoked.
 
 The Store build does not inspect other processes, read their environments, or
-automatically search OpenCode files. It never changes Claude, Codex, OpenCode, or Cursor
-credentials. Only manually entered keys are written to the app's own Keychain
+automatically search OpenCode files. It never changes Claude, Codex, OpenCode, Cursor
+or Antigravity credentials, and does not trust self-signed certificates. Only manually entered keys are written to the app's own Keychain
 items. Cached readings may remain visible as stale after removing a grant.
 
 ## Local data and migration
@@ -122,6 +130,14 @@ launch, and an unrelated file remained unreadable. A disposable Keychain item
 passed add/read/delete checks. Unit tests
 cover denied and removed permissions, corrupt/stale bookmarks, failed
 replacement, scope cleanup, and atomic credential-file replacement.
+
+On 2026-12-09, the same kind of harness (Store sources, exact Store
+entitlements) confirmed the Antigravity path: without a grant `~/.gemini` was
+unreadable and the provider asked for the folder; with the language server's
+address file, plain HTTP to `127.0.0.1` returned the quota with no ATS
+exception. The real folder chooser for `~/.gemini` still needs a TestFlight
+check. `.agents/skills/app-store-sandbox/proof.sh` runs the Store tests,
+archive, entitlement comparison and direct-only-code check in one go.
 
 This does not replace TestFlight or fresh-Mac testing. In particular, exercise
 the actual system folder chooser, cancellation, login-item registration,

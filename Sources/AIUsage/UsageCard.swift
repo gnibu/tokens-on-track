@@ -345,7 +345,11 @@ struct OutageNotice: View {
         case "openrouter": return keyHint("OpenRouter", saved: saved)
         case "opencode-go": return keyHint("OpenCode Go", saved: saved)
         case "antigravity":
+            #if APP_STORE
+            return "If this keeps happening, open Antigravity and check you are signed in, and that ~/.gemini is chosen in Settings → Accounts. The quota is read from Antigravity while it runs."
+            #else
             return "If this keeps happening, open Antigravity and check you are signed in. The quota is read from Antigravity while it runs, or from its saved Google sign-in when it is closed."
+            #endif
         default: return nil
         }
     }

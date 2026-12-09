@@ -2,10 +2,11 @@ import CryptoKit
 import Foundation
 import os
 
-/// Google Antigravity keeps no quota on disk. Its local language server,
-/// running beside the app or the IDE, answers the same requests the app's own
-/// quota panel makes, so the reading lasts as long as Antigravity is open and
-/// the carried-over reading covers the hours it is closed.
+/// Google Antigravity keeps no quota on disk, and Google offers no public
+/// quota API. Its local language server, running beside the app or the IDE,
+/// answers the same requests the app's own quota panel makes, so the reading
+/// lasts as long as Antigravity is open and the carried-over reading covers
+/// the hours it is closed.
 enum AntigravityUsage {
     static let notRunningMessage = "not running — open Antigravity to refresh"
     static let notAnsweringMessage = "Antigravity did not answer — open it to refresh"
@@ -169,7 +170,8 @@ enum AntigravityUsage {
 }
 
 /// Pure parsers for finding Antigravity's language server, kept apart from the
-/// `ps` and `lsof` calls so tests never need a running Antigravity.
+/// file reads and the `ps` and `lsof` calls so tests never need a running
+/// Antigravity.
 enum AntigravityServer {
     static let summaryPath = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary"
     static let userStatusPath = "/exa.language_server_pb.LanguageServerService/GetUserStatus"
@@ -183,6 +185,39 @@ enum AntigravityServer {
         ],
     ]
 
+    /// Data folders under `~/.gemini`: the app's, and the IDE's.
+    static let appFolder = "antigravity"
+    static let ideFolder = "antigravity-ide"
+
+    /// While it runs, the language server writes its address to
+    /// `~/.gemini/<data folder>/daemon/hub_<port>.json`: `httpPort`,
+    /// `httpsPort` and `csrfToken`. The plain-HTTP port needs no certificate
+    /// trust, which the Store edition cannot grant.
+    static func daemonEndpoint(fromFile data: Data) -> (port: Int, token: String)? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let port = (root["httpPort"] as? NSNumber)?.intValue, (1...65535).contains(port),
+              let token = root["csrfToken"] as? String, !token.isEmpty
+        else { return nil }
+        return (port, token)
+    }
+
+    /// Address files under `~/.gemini`, newest first: a server that crashed
+    /// leaves its file behind, older than the live one's.
+    static func daemonFiles(in gemini: URL) -> [URL] {
+        let files = [appFolder, ideFolder].flatMap { folder -> [URL] in
+            let daemon = gemini.appendingPathComponent(folder).appendingPathComponent("daemon")
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: daemon.path)) ?? []
+            return names
+                .filter { $0.hasPrefix("hub_") && $0.hasSuffix(".json") }
+                .map { daemon.appendingPathComponent($0) }
+        }
+        func modified(_ url: URL) -> Date {
+            ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date) ?? .distantPast
+        }
+        return files.sorted { modified($0) > modified($1) }
+    }
+
+    #if !APP_STORE
     /// PIDs of language servers that belong to Antigravity (the app, the IDE,
     /// or the app renamed Gemini), from `ps -axww -o pid=,command=`. Other
     /// VS Code forks run a binary of the same name, hence the marker check.
@@ -232,8 +267,10 @@ enum AntigravityServer {
             return port
         }
     }
+    #endif
 }
 
+#if !APP_STORE
 /// The fallback for when Antigravity is closed. Its saved Google sign-in
 /// mints an access token, and Google's quota service answers the same
 /// summary the local server relays. Nothing is written back: the refresh
@@ -355,7 +392,6 @@ enum AntigravitySignIn {
     }
 }
 
-#if !APP_STORE
 /// The language server serves HTTPS on 127.0.0.1 with a self-signed
 /// certificate. Trust it there and nowhere else.
 private final class LoopbackTrust: NSObject, URLSessionDelegate {
@@ -384,14 +420,13 @@ extension Fetcher {
     }
 
     /// The running app first, as it is what Antigravity itself shows; its
-    /// saved sign-in when it is closed or does not answer.
+    /// saved sign-in when it is closed or does not answer. The Store edition
+    /// has only the running app, found through the folder the user granted.
     static func fetchAntigravity() async -> Provider {
         #if APP_STORE
-        var provider = antigravityProvider()
-        provider.error = AntigravityUsage.notRunningMessage
-        return provider
+        return await fetchAntigravityGranted()
         #else
-        let local = await fetchAntigravityLocal()
+        let local = await fetchAntigravityLocal(servers: antigravityServers())
         if local.ok {
             // Switching accounts happens in the open app: the next fallback
             // must read the sign-in it saved, not the one kept from before.
@@ -402,11 +437,39 @@ extension Fetcher {
         #endif
     }
 
-    #if !APP_STORE
-    private static func fetchAntigravityLocal() async -> Provider {
+    #if APP_STORE
+    static let antigravityChooseFolderMessage = "Choose the ~/.gemini folder in Settings"
+
+    /// No `ps`, `lsof` or certificate override: the address file in the
+    /// granted `~/.gemini` gives the port and token, and the server's plain
+    /// HTTP listener on 127.0.0.1 answers.
+    private static func fetchAntigravityGranted() async -> Provider {
+        let servers: [AntigravityEndpoint]
+        do {
+            servers = try ProviderFolderAccess.shared.withFolder(for: .antigravity) { gemini in
+                AntigravityServer.daemonFiles(in: gemini).compactMap { file in
+                    guard let data = try? Data(contentsOf: file),
+                          let found = AntigravityServer.daemonEndpoint(fromFile: data)
+                    else { return nil }
+                    return AntigravityEndpoint(scheme: "http", token: found.token, ports: [found.port])
+                }
+            }
+        } catch {
+            var provider = antigravityProvider()
+            if case ProviderFolderAccess.AccessError.notSelected = error {
+                provider.error = antigravityChooseFolderMessage
+            } else {
+                provider.error = error.localizedDescription
+            }
+            return provider
+        }
+        return await fetchAntigravityLocal(servers: servers)
+    }
+    #endif
+
+    private static func fetchAntigravityLocal(servers: [AntigravityEndpoint]) async -> Provider {
         var provider = antigravityProvider()
         provider.error = AntigravityUsage.notRunningMessage
-        let servers = antigravityServers()
         guard !servers.isEmpty else { return provider }
         // Not logged in yet: a running server proves no account until it
         // hands back a quota, so a signed-out Antigravity stays hidden.
@@ -422,11 +485,11 @@ extension Fetcher {
                 // error is one of the server's other listeners.
                 guard let summary = try? await antigravityPost(
                     AntigravityServer.summaryPath, body: ["forceRefresh": true],
-                    port: port, token: server.token
+                    server: server, port: port
                 ) else { continue }
                 let status = try? await antigravityPost(
                     AntigravityServer.userStatusPath, body: AntigravityServer.metadataBody,
-                    port: port, token: server.token
+                    server: server, port: port
                 )
                 var windows = (200..<300).contains(summary.code) ? AntigravityUsage.summaryWindows(from: summary.json) : []
                 if windows.isEmpty, let status, (200..<300).contains(status.code) {
@@ -435,7 +498,7 @@ extension Fetcher {
                 if windows.isEmpty,
                    let configs = try? await antigravityPost(
                        AntigravityServer.modelConfigsPath, body: AntigravityServer.metadataBody,
-                       port: port, token: server.token
+                       server: server, port: port
                    ), (200..<300).contains(configs.code) {
                     windows = AntigravityUsage.modelWindows(from: configs.json)
                 }
@@ -455,6 +518,61 @@ extension Fetcher {
         return provider
     }
 
+    private struct AntigravityEndpoint {
+        let scheme: String
+        let token: String
+        let ports: [Int]
+    }
+
+    #if APP_STORE
+    private static let loopbackSession = URLSession(configuration: .ephemeral)
+    #else
+    private static let loopbackSession = URLSession(
+        configuration: .ephemeral,
+        delegate: LoopbackTrust(),
+        delegateQueue: nil
+    )
+    #endif
+
+    private static func antigravityPost(
+        _ path: String,
+        body: [String: Any],
+        server: AntigravityEndpoint,
+        port: Int
+    ) async throws -> (code: Int, json: [String: Any]) {
+        guard let url = URL(string: "\(server.scheme)://127.0.0.1:\(port)\(path)") else {
+            throw URLError(.badURL)
+        }
+        return try await antigravityRequest(
+            url, session: loopbackSession,
+            headers: [
+                "Content-Type": "application/json",
+                "Connect-Protocol-Version": "1",
+                "X-Codeium-Csrf-Token": server.token,
+            ],
+            body: try JSONSerialization.data(withJSONObject: body)
+        )
+    }
+
+    /// A POST that hands back the status instead of throwing on it, as each
+    /// caller reads a refusal differently.
+    private static func antigravityRequest(
+        _ url: URL,
+        session: URLSession,
+        headers: [String: String],
+        body: Data
+    ) async throws -> (code: Int, json: [String: Any]) {
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = body
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        return (code, json)
+    }
+
+    #if !APP_STORE
     /// Nil when there is no saved sign-in, so the local reason stands.
     private static func fetchAntigravitySignIn() async -> Provider? {
         // Kept for the launch once read, so a one-time Allow is not asked
@@ -562,17 +680,6 @@ extension Fetcher {
         return nil
     }
 
-    private struct AntigravityEndpoint {
-        let token: String
-        let ports: [Int]
-    }
-
-    private static let loopbackSession = URLSession(
-        configuration: .ephemeral,
-        delegate: LoopbackTrust(),
-        delegateQueue: nil
-    )
-
     private static func antigravityServers() -> [AntigravityEndpoint] {
         guard let raw = runProcess(
             executableURL: URL(fileURLWithPath: "/bin/ps"),
@@ -595,46 +702,8 @@ extension Fetcher {
                 ), let output = String(data: lsof, encoding: .utf8)
             else { return nil }
             let ports = AntigravityServer.ports(inLsof: output)
-            return ports.isEmpty ? nil : AntigravityEndpoint(token: token, ports: ports)
+            return ports.isEmpty ? nil : AntigravityEndpoint(scheme: "https", token: token, ports: ports)
         }
-    }
-
-    private static func antigravityPost(
-        _ path: String,
-        body: [String: Any],
-        port: Int,
-        token: String
-    ) async throws -> (code: Int, json: [String: Any]) {
-        guard let url = URL(string: "https://127.0.0.1:\(port)\(path)") else {
-            throw URLError(.badURL)
-        }
-        return try await antigravityRequest(
-            url, session: loopbackSession,
-            headers: [
-                "Content-Type": "application/json",
-                "Connect-Protocol-Version": "1",
-                "X-Codeium-Csrf-Token": token,
-            ],
-            body: try JSONSerialization.data(withJSONObject: body)
-        )
-    }
-
-    /// A POST that hands back the status instead of throwing on it, as each
-    /// caller reads a refusal differently.
-    private static func antigravityRequest(
-        _ url: URL,
-        session: URLSession,
-        headers: [String: String],
-        body: Data
-    ) async throws -> (code: Int, json: [String: Any]) {
-        var request = URLRequest(url: url, timeoutInterval: 8)
-        request.httpMethod = "POST"
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        request.httpBody = body
-        let (data, response) = try await session.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        return (code, json)
     }
     #endif
 }
