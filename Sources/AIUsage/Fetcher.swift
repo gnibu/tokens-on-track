@@ -1522,6 +1522,16 @@ enum Fetcher {
             return nil
         }
 
+        // Drain while it runs: a full `ps` listing is several hundred KB, and
+        // a child blocked on a full 64 KB pipe would never exit.
+        let output = OSAllocatedUnfairLock(initialState: Data())
+        let drained = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            output.withLock { $0 = data }
+            drained.signal()
+        }
+
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             if task.isRunning {
                 task.terminate()
@@ -1533,8 +1543,9 @@ enum Fetcher {
             return nil
         }
 
-        let out = pipe.fileHandleForReading.readDataToEndOfFile()
-        return (task.terminationStatus, out)
+        // A grandchild still holding the pipe open must not hang the refresh.
+        guard drained.wait(timeout: .now() + 1) == .success else { return nil }
+        return (task.terminationStatus, output.withLock { $0 })
     }
 
     private static func epoch(fromISO value: String?) -> Int? {

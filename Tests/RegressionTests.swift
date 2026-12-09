@@ -155,6 +155,13 @@ enum RegressionTests {
             output.flatMap { String(data: $0, encoding: .utf8) } == "hello",
             "successful helper process must return stdout"
         )
+        // More than a pipe buffer: a full `ps -ax` listing is several hundred KB.
+        let large = Fetcher.runProcess(
+            executableURL: URL(fileURLWithPath: "/usr/bin/head"),
+            arguments: ["-c", "300000", "/dev/zero"],
+            timeout: 3
+        )
+        check(large?.count == 300_000, "output larger than the pipe buffer must be returned, not time out")
     }
 
     private static func testProcessIsTerminatedAtTimeout() {

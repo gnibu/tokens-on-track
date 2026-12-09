@@ -80,6 +80,9 @@ published with generated notes on the
 
 ### Fixed
 
+- Local helper commands with more than 64 KB of output, such as the process
+  listing used to find a running Conductor's keys, no longer stall until their
+  timeout and come back empty.
 - Settings distinguish carried stale readings from connected accounts, preserve
   default profile identities when choosing folders in the App Store edition,
   and reject reconnecting an account to another profile's folder.
