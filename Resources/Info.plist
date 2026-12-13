@@ -23,7 +23,7 @@
 	<key>TOTDisplayVersion</key>
 	<string>dev</string>
 	<key>TOTReleaseTrain</key>
-	<string>1.1</string>
+	<string>1.2</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<!-- Menu bar only: no Dock tile, no app menu. -->

@@ -91,6 +91,8 @@ published with generated notes on the
 
 ### Fixed
 
+- The dropdown no longer opens in the middle of the screen after a display
+  change; it opens under the menu bar item.
 - Local helper commands with more than 64 KB of output, such as the process
   listing used to find a running Conductor's keys, no longer stall until their
   timeout and come back empty.
