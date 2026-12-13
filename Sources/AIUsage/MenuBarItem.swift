@@ -53,11 +53,14 @@ final class MenuBarItem {
         if panel != nil {
             close()
         } else {
-            open()
+            // Read now: `mouseLocation` is the live pointer, and building the
+            // panel takes long enough for it to move off the item.
+            let clicked = [.leftMouseUp, .rightMouseUp].contains(NSApp.currentEvent?.type)
+            open(click: clicked ? NSEvent.mouseLocation : nil)
         }
     }
 
-    private func open() {
+    private func open(click: NSPoint?) {
         let content = PanelView()
             .environmentObject(UsageStore.shared)
         let hosting = NSHostingController(rootView: content)
@@ -84,7 +87,7 @@ final class MenuBarItem {
         // it lands as if it were zero wide.
         hosting.view.layoutSubtreeIfNeeded()
         panel.setContentSize(hosting.view.fittingSize)
-        place(panel)
+        place(panel, click: click)
 
         panel.makeKeyAndOrderFront(nil)
 
@@ -143,14 +146,13 @@ final class MenuBarItem {
     /// Hung under the menu bar item, left edges aligned the way a menu is, and
     /// pulled back onto the screen when the item is close enough to the corner
     /// that the panel would otherwise overhang it.
-    private func place(_ panel: NSPanel) {
+    private func place(_ panel: NSPanel, click: NSPoint?) {
         guard let button = item?.button, let barWindow = button.window else { return }
-        let clicked = [.leftMouseUp, .rightMouseUp].contains(NSApp.currentEvent?.type)
         let screens = NSScreen.screens
         let item = Self.anchor(
             item: barWindow.convertToScreen(button.convert(button.bounds, to: nil)),
             bar: barWindow.frame,
-            click: clicked ? NSEvent.mouseLocation : nil,
+            click: click,
             screens: screens.map(\.frame)
         )
         let screen = screens.first { NSMouseInRect(NSPoint(x: item.midX, y: item.midY), $0.frame, false) }
