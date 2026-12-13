@@ -145,8 +145,16 @@ final class MenuBarItem {
     /// that the panel would otherwise overhang it.
     private func place(_ panel: NSPanel) {
         guard let button = item?.button, let barWindow = button.window else { return }
-        let item = barWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = barWindow.screen ?? NSScreen.main
+        let clicked = [.leftMouseUp, .rightMouseUp].contains(NSApp.currentEvent?.type)
+        let screens = NSScreen.screens
+        let item = Self.anchor(
+            item: barWindow.convertToScreen(button.convert(button.bounds, to: nil)),
+            bar: barWindow.frame,
+            click: clicked ? NSEvent.mouseLocation : nil,
+            screens: screens.map(\.frame)
+        )
+        let screen = screens.first { NSMouseInRect(NSPoint(x: item.midX, y: item.midY), $0.frame, false) }
+            ?? barWindow.screen ?? NSScreen.main
         let size = panel.frame.size
 
         var x = item.minX
@@ -155,6 +163,29 @@ final class MenuBarItem {
             x = max(x, visible.minX + screenInset)
         }
         panel.setFrameOrigin(NSPoint(x: x, y: item.minY - dropGap - size.height))
+    }
+
+    /// The item's rect on screen, corrected by the click that opened it.
+    ///
+    /// On macOS 26 Control Centre draws the status items; the window AppKit
+    /// hands us is a stand-in whose window number the window server does not
+    /// list, and its frame can go stale. Seen on a 3840×2160 display after the
+    /// app had run for days: the item reported (1851, 1054) — the right end of
+    /// a 1920×1080 menu bar — so the dropdown hung in the middle of the screen,
+    /// and a relaunch put it back under the item. A click on the item lands on
+    /// the item, so when the two disagree the click wins: the item is centred
+    /// on it, at the same depth under the top of the screen that was clicked.
+    nonisolated static func anchor(item: NSRect, bar: NSRect, click: NSPoint?, screens: [NSRect]) -> NSRect {
+        guard let click else { return item }
+        let slot = NSRect(x: item.minX, y: bar.minY, width: item.width, height: bar.height)
+        if slot.insetBy(dx: -1, dy: -1).contains(click) { return item }
+        guard let screen = screens.first(where: { NSMouseInRect(click, $0, false) }) else { return item }
+        return NSRect(
+            x: click.x - item.width / 2,
+            y: item.minY + screen.maxY - bar.maxY,
+            width: item.width,
+            height: item.height
+        )
     }
 }
 
