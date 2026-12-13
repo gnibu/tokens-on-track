@@ -100,6 +100,7 @@ enum RegressionTests {
         testArcFlagsAreReadOneCharacterWide()
         testWindowInitialSkipsDigits()
         testMenuBarItemIsNeverZeroWidth()
+        testDropdownFollowsTheClickWhenTheItemFrameIsStale()
         testStrayArgumentAfterCloseIsRejected()
         testNotLoggedInProviderIsHidden()
         testHiddenProviderIsFiltered()
@@ -1411,6 +1412,40 @@ enum RegressionTests {
                 "an empty reading must stay clickable, got \(image.size) for \(parts)"
             )
         }
+    }
+
+    private static func testDropdownFollowsTheClickWhenTheItemFrameIsStale() {
+        // Measured on a 3840×2160 display: the live item sat at x 3354 under a
+        // 30pt bar, while the stale stand-in still reported the right end of a
+        // 1920×1080 menu bar, so the dropdown opened mid-screen.
+        let screens = [NSRect(x: 0, y: 0, width: 3840, height: 2160)]
+        let live = (item: NSRect(x: 3354, y: 2134, width: 69, height: 22),
+                    bar: NSRect(x: 3354, y: 2130, width: 69, height: 30))
+        let stale = (item: NSRect(x: 1851, y: 1054, width: 69, height: 22),
+                     bar: NSRect(x: 1851, y: 1050, width: 69, height: 30))
+        let click = NSPoint(x: 3388, y: 2145)
+
+        let fixed = MenuBarItem.anchor(item: stale.item, bar: stale.bar, click: click, screens: screens)
+        check(
+            abs(fixed.minX - live.item.minX) <= 1 && fixed.minY == live.item.minY && fixed.size == live.item.size,
+            "a stale item frame must give way to the click, got \(fixed)"
+        )
+        check(
+            MenuBarItem.anchor(item: live.item, bar: live.bar, click: click, screens: screens) == live.item,
+            "a click on a frame that is right must leave it alone"
+        )
+        check(
+            MenuBarItem.anchor(item: live.item, bar: live.bar, click: NSPoint(x: 3360, y: 2131), screens: screens) == live.item,
+            "a click in the bar under the item's edge is still on the item"
+        )
+        check(
+            MenuBarItem.anchor(item: stale.item, bar: stale.bar, click: nil, screens: screens) == stale.item,
+            "without a click there is nothing better to go on"
+        )
+        check(
+            MenuBarItem.anchor(item: stale.item, bar: stale.bar, click: NSPoint(x: -500, y: 2145), screens: screens) == stale.item,
+            "a click on no screen cannot place the item"
+        )
     }
 
     private static func testStrayArgumentAfterCloseIsRejected() {
