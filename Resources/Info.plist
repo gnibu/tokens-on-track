@@ -33,6 +33,9 @@
 	<true/>
 	<key>NSUserNotificationAlertStyle</key>
 	<string>alert</string>
+	<!-- Export compliance: only Apple's own HTTPS, Keychain and hashing. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT licensed</string>
 </dict>
