@@ -1,5 +1,8 @@
+import os
 import plistlib
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -52,6 +55,20 @@ class VersioningTests(unittest.TestCase):
         self.assertEqual(stamped["CFBundleShortVersionString"], "1.1.2")
         self.assertEqual(stamped["CFBundleVersion"], "31")
         self.assertEqual(stamped[DISPLAY_VERSION_KEY], "1.1.2-3-gabc1234")
+
+    def test_store_plist_declares_no_non_exempt_encryption(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(
+                [sys.executable, str(root / "scripts/store-info.py")],
+                check=True,
+                capture_output=True,
+                env={**os.environ, "DERIVED_FILE_DIR": directory},
+            )
+            with (Path(directory) / "AppStore-Info.plist").open("rb") as handle:
+                info = plistlib.load(handle)
+
+        self.assertIs(info.get("ITSAppUsesNonExemptEncryption"), False)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,10 @@ count supplies the build number. Check both against App Store Connect before
 each upload. The generated Info.plist is in Xcode's derived files, not the
 source tree.
 
+`Resources/Info.plist` sets `ITSAppUsesNonExemptEncryption` to `false`, which
+answers App Store Connect's export compliance question for every upload.
+Revisit that key if the app ever ships its own encryption.
+
 The project is checked in; no generator needs installing. After adding or
 removing Swift source files, run `python3 scripts/generate-xcode-project.py`.
 The generator is the source of truth for project structure; configuration
