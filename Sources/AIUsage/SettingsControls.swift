@@ -1119,8 +1119,6 @@ private struct MinuteTimePicker: View {
 
 // --------------------------------------------------------------------- //
 
-/// An inset group whose rows are separated by hairlines rather than spacing —
-/// the shape macOS System Settings uses for a run of related switches.
 /// Settings › Accounts › Show sample data: the demo mode. Sits above the
 /// account details, where someone with nothing connected looks first.
 struct SampleDataSwitch: View {
@@ -1141,6 +1139,8 @@ struct SampleDataSwitch: View {
     }
 }
 
+/// An inset group whose rows are separated by hairlines rather than spacing —
+/// the shape macOS System Settings uses for a run of related switches.
 struct DividedRows<Content: View>: View {
     @ViewBuilder let content: Content
 
