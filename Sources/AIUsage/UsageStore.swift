@@ -33,9 +33,9 @@ final class UsageStore: ObservableObject {
     /// never the sample, so sample data cannot make a service look connected.
     var accountsReport: Report? { showsSampleData ? heldReport : report }
     @Published private(set) var isRefreshing = false
-    @Published private(set) var hasSavedOpenRouterKey = OpenRouterKeychain.read() != nil
-    @Published private(set) var hasSavedOpenCodeGoKey = OpenCodeGoKeychain.read() != nil
-    @Published private(set) var hasSavedCursorKey = CursorKeychain.read() != nil
+    @Published private(set) var hasSavedOpenRouterKey: Bool
+    @Published private(set) var hasSavedOpenCodeGoKey: Bool
+    @Published private(set) var hasSavedCursorKey: Bool
     @Published private(set) var hasKeychainDenials = Fetcher.hasKeychainDenials
     @Published private(set) var statusImage: NSImage = StatusIcon.image(segments: [])
     /// Spells out both readings for whatever the item is drawn as, since the
@@ -109,7 +109,13 @@ final class UsageStore: ObservableObject {
     private var preferenceWatches: Set<AnyCancellable> = []
     private var clockObservers: [NSObjectProtocol] = []
 
-    private init() {
+    /// The app uses `shared`. Tests build their own with `readsKeychain`
+    /// false: a freshly compiled test binary reading the login keychain makes
+    /// macOS stop and ask the person at the keyboard.
+    init(readsKeychain: Bool = true) {
+        hasSavedOpenRouterKey = readsKeychain && OpenRouterKeychain.read() != nil
+        hasSavedOpenCodeGoKey = readsKeychain && OpenCodeGoKeychain.read() != nil
+        hasSavedCursorKey = readsKeychain && CursorKeychain.read() != nil
         let preferences = Preferences.shared
         workSchedule = preferences.workSchedule
         loadCache()

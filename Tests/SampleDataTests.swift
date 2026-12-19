@@ -6,8 +6,7 @@ import Foundation
 @MainActor
 enum SampleDataTests {
     static func run() {
-        // First, before anything else can create `UsageStore.shared` against
-        // the real state directory.
+        // First, so the environment it sets is in place for anything after.
         #if !APP_STORE
         testToggleSwapsReadingWithoutTouchingTheCache()
         #endif
@@ -68,7 +67,14 @@ enum SampleDataTests {
         real.ok = true
         real.loggedIn = true
         real.windows = [UsageWindow(label: "5h", percent: 12, resetsAt: 2_000_003_600, windowSeconds: 18_000)]
-        let cached = Report(providers: [real], date: Date(timeIntervalSince1970: 2_000_000_000))
+        // A real outage the user dismissed: sample data must not forget that.
+        var down = Provider(id: CodexProfile.defaultID, kind: "codex", name: "Codex")
+        down.profilePath = CodexProfile.defaultNormalizedPath
+        down.loggedIn = true
+        down.error = "token expired"
+        let cached = Report(providers: [real, down], date: Date(timeIntervalSince1970: 2_000_000_000))
+        OutageDismissals.shared.dismiss(down)
+        defer { OutageDismissals.shared.reconcile(providers: []) }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try JSONEncoder().encode(cached).write(to: UsageStore.cacheURL)
@@ -77,7 +83,7 @@ enum SampleDataTests {
         }
         let cacheBytes = try? Data(contentsOf: UsageStore.cacheURL)
 
-        let store = UsageStore.shared
+        let store = UsageStore(readsKeychain: false)
         check(store.report == cached && !store.showsSampleData, "The store must start on the real cached reading")
 
         preferences.showSampleData = true
@@ -86,8 +92,17 @@ enum SampleDataTests {
         check(store.accountsReport == cached, "Settings › Accounts must keep describing the real accounts")
         check(store.statusTooltip.hasPrefix(UsageStore.sampleDataLabel), "The menu bar tooltip must say it is sample data")
 
+        var redemption: Fetcher.ResetRedemption?
+        Task { redemption = await store.redeemResetCredit(providerID: CodexProfile.defaultID) }
+        let deadline = Date().addingTimeInterval(5)
+        while redemption == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        guard case .failed(let reason)? = redemption, reason.contains("sample data") else {
+            fail("Sample data must never spend a real reset credit, got \(String(describing: redemption))")
+        }
+
         let budget = preferences.openRouterMonthlyBudget
-        preferences.openRouterMonthlyBudget = 7
+        // Always a change, even if an earlier failed run left a budget behind.
+        preferences.openRouterMonthlyBudget = (budget ?? 0) + 7
         check(store.report?.providers.first { $0.kind == "openrouter" }?.plan == "$200/mo",
               "A budget edit must not rewrite the sample")
         preferences.openRouterMonthlyBudget = budget
@@ -98,7 +113,16 @@ enum SampleDataTests {
         check(!store.showsSampleData && store.report == cached, "Turning the switch off must bring the real reading straight back")
         check(store.accountsReport == cached, "Off, Settings and the surfaces must read the same report")
         check(!store.statusTooltip.contains(UsageStore.sampleDataLabel), "The sample label must go with the sample")
+        check(OutageDismissals.shared.isDismissed(down), "A dismissed real warning must stay dismissed across sample data")
         check((try? Data(contentsOf: UsageStore.cacheURL)) == cacheBytes, "Turning sample data off must leave the cache alone")
+
+        // A launch with the switch already on opens straight onto the sample.
+        preferences.showSampleData = true
+        defer { preferences.showSampleData = false }
+        let relaunched = UsageStore(readsKeychain: false)
+        check(relaunched.showsSampleData && relaunched.report?.providers.count == 6,
+              "A launch with Show sample data on must open on the sample")
+        check(relaunched.accountsReport == cached, "That launch must still hold the real reading for Settings and for later")
     }
     #endif
 
