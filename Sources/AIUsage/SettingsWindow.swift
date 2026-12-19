@@ -151,7 +151,7 @@ struct SettingsView: View {
 
     private var accounts: [SettingsAccount] {
         SettingsAccount.catalog(
-            report: store.report, preferences: preferences,
+            report: store.accountsReport, preferences: preferences,
             discoveredClaudePaths: store.discoveredClaudePaths,
             discoveredCodexPaths: store.discoveredCodexPaths
         )
@@ -288,6 +288,8 @@ struct SettingsView: View {
             .frame(width: 210)
 
             ScrollView {
+                SampleDataSwitch()
+                    .padding(.bottom, 16)
                 if let account = selectedAccount {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 12) {

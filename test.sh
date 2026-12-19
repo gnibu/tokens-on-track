@@ -25,6 +25,7 @@ swiftc -parse-as-library "$@" \
     Tests/ProviderFolderAccessTests.swift \
     Tests/UsageRowRenderTests.swift \
     Tests/SettingsTests.swift \
+    Tests/SampleDataTests.swift \
     -o "$TEST_BINARY"
 
 # Unbundled, so point the icon lookup at the working copy rather than at the

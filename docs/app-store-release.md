@@ -100,7 +100,7 @@ business model is a paid app download.
 - [ ] Publish working support and privacy-policy URLs and include the policy link in the app.
 - [ ] Complete App Privacy, age rating, content-rights, and export-compliance information based on the actual build. See [Apple's privacy instructions](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/).
 - [ ] Check permission to use provider services/endpoints and brand assets, and retain supporting information for review. Undocumented endpoints remain a separate review and maintenance concern. See [Review Guidelines 5.2](https://developer.apple.com/app-store/review/guidelines/#intellectual-property).
-- [ ] Prepare reviewer instructions explaining where the menu bar app appears and how to connect/test each provider. Supply suitable test access; if using a demo mode instead of an account, follow Apple's requirements and obtain prior approval where required. Do not supply personal credentials or commit test secrets.
+- [ ] Prepare reviewer instructions explaining where the menu bar app appears and how to connect/test each provider. Supply suitable test access; if using a demo mode instead of an account, follow Apple's requirements and obtain prior approval where required. Do not supply personal credentials or commit test secrets. The app has its demo mode: App Review Information › Notes says "Demo mode: open the menu bar icon → Settings… › Accounts → turn on Show sample data. The menu bar and the dropdown then show realistic readings for every supported service. Turn it off to return to real data." Keep "Sign-in required" unchecked. Version 1.2.1 was rejected under 2.1(a) on 2026-12-18 for want of it.
 
 ## 6. Submit and launch — Ben, with technical support
 

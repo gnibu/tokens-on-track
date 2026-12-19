@@ -165,7 +165,9 @@ OUT=.context/shots .agents/skills/glass-ui-changes/capture.sh
 python3 scripts/store-screenshots.py .context/shots docs/app-store-screenshots
 ```
 
-`AI_USAGE_FROZEN` stops all polling, so only the sample data is shown. Saved
+This keeps the listing images free of the "Sample data" notice that
+Settings → Accounts → Show sample data adds; that switch, built from
+`SampleData.swift`, is the demo mode for App Review. `AI_USAGE_FROZEN` stops all polling, so only the sample data is shown. Saved
 budgets still apply. Restore the preferences and relaunch normally afterwards.
 
 The capture helper writes `settings-window.png` for Accounts and

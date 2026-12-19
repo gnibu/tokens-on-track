@@ -58,6 +58,7 @@ struct PanelView: View {
     private var usageStatusText: String {
         let every = store.retryCadenceLabel
         guard let report = store.report else { return "No reading yet · retrying \(every)" }
+        if store.showsSampleData { return "Sample readings · polling paused" }
         if store.isRefreshing { return "Refreshing… · \(every)" }
         if report.hasNoReading { return "No reading yet · retrying \(every)" }
         let stale = report.isStale ? " (stale)" : ""

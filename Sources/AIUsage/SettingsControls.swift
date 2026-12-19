@@ -65,9 +65,9 @@ struct SettingsControls: View {
     private func accountControls(_ account: SettingsAccount) -> some View {
         switch account.connection {
         case .claude(let entry):
-            DividedRows { ClaudeAccountRow(entry: entry, report: store.report) }
+            DividedRows { ClaudeAccountRow(entry: entry, report: store.accountsReport) }
         case .codex(let entry):
-            DividedRows { CodexAccountRow(entry: entry, report: store.report) }
+            DividedRows { CodexAccountRow(entry: entry, report: store.accountsReport) }
         case .openCodeGo:
             openCodeGoGroup
         case .openRouter:
@@ -409,7 +409,7 @@ struct SettingsControls: View {
     }
 
     private var openCodeGoProvider: Provider? {
-        store.report?.providers.first(where: { $0.id == Fetcher.openCodeGoID })
+        store.accountsReport?.providers.first(where: { $0.id == Fetcher.openCodeGoID })
     }
 
     private var isOpenCodeGoConnected: Bool {
@@ -454,7 +454,7 @@ struct SettingsControls: View {
     }
 
     private var openRouterProvider: Provider? {
-        store.report?.providers.first(where: { $0.name == "OpenRouter" })
+        store.accountsReport?.providers.first(where: { $0.name == "OpenRouter" })
     }
 
     /// A remembered credential source outlives the key it names — the carry
@@ -527,7 +527,7 @@ struct SettingsControls: View {
     /// Nothing else to configure: the reading comes from the running app, or
     /// (direct edition only) from its saved Google sign-in while it is closed.
     private var antigravityGroup: some View {
-        let provider = store.report?.providers.first { $0.id == Fetcher.antigravityID }
+        let provider = store.accountsReport?.providers.first { $0.id == Fetcher.antigravityID }
         let live = provider.map { $0.ok && !$0.stale } ?? false
         let detail = [provider?.credentialSource?.rawValue, provider?.error].compactMap { $0 }
         return Group {
@@ -675,7 +675,7 @@ struct SettingsControls: View {
     }
 
     private var cursorProvider: Provider? {
-        store.report?.providers.first(where: { $0.name == "Cursor" })
+        store.accountsReport?.providers.first(where: { $0.name == "Cursor" })
     }
 
     private var isCursorConnected: Bool {
@@ -1121,6 +1121,26 @@ private struct MinuteTimePicker: View {
 
 /// An inset group whose rows are separated by hairlines rather than spacing —
 /// the shape macOS System Settings uses for a run of related switches.
+/// Settings › Accounts › Show sample data: the demo mode. Sits above the
+/// account details, where someone with nothing connected looks first.
+struct SampleDataSwitch: View {
+    @ObservedObject private var preferences = Preferences.shared
+
+    var body: some View {
+        DividedRows {
+            SettingRow(
+                title: "Show sample data",
+                subtitle: preferences.showSampleData
+                    ? "On: the menu bar, dropdown and desktop card show example readings, not your usage. Your accounts below are unchanged."
+                    : "See the app with example readings for every service, without connecting one. Your own usage comes back when you turn it off."
+            ) {
+                GlassSwitch(isOn: $preferences.showSampleData)
+                    .accessibilityLabel("Show sample data")
+            }
+        }
+    }
+}
+
 struct DividedRows<Content: View>: View {
     @ViewBuilder let content: Content
 

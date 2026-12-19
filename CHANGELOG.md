@@ -10,6 +10,13 @@ published with generated notes on the
 
 ### Added
 
+- Show sample data, in Settings → Accounts and in the dropdown while no
+  service is connected: the menu bar, dropdown and desktop card show example
+  readings for every supported service, labelled as sample data. Polling
+  pauses, notifications stay quiet and the real `usage.json` is never touched;
+  turning it off brings the real reading straight back. It is the demo mode
+  App Review uses, since the app has no account of its own.
+
 - Google Antigravity quota: the direct-download build reads the 5-hour and
   weekly limits of each model group (Gemini, Claude/GPT) from the running
   Antigravity app or IDE, over its local language server, and from Google with

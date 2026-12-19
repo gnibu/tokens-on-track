@@ -66,6 +66,8 @@ struct DesktopUsageCard: View {
         VStack(alignment: .leading, spacing: 18) {
             header(verdict, noReading: noReading)
 
+            if store.showsSampleData { SampleDataNotice(size: 12) }
+
             OutageNotice(providers: shown, size: 12)
 
             if retrying {
@@ -167,6 +169,8 @@ struct MenuUsageView: View {
         let blocks = shown.filter(\.hasVisibleReading)
 
         VStack(alignment: .leading, spacing: 16) {
+            if store.showsSampleData { SampleDataNotice(size: 11) }
+
             summary(verdict)
 
             OutageNotice(providers: shown, size: 11)
@@ -186,9 +190,27 @@ struct MenuUsageView: View {
                     }
                 }
             } else if shown.isEmpty {
-                Text(store.isRefreshing ? "fetching…" : "no data yet")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Glass.ink(0.5))
+                if !store.isRefreshing, store.report?.visibleProviders.isEmpty ?? true {
+                    noServiceYet
+                } else {
+                    Text(store.isRefreshing ? "fetching…" : "no data yet")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Glass.ink(0.5))
+                }
+            }
+        }
+    }
+
+    /// Nothing is set up on this Mac, so no poll will ever fill the list.
+    /// Say what to do, and offer the sample so the app can still be seen.
+    private var noServiceYet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("No service connected yet. Connect one in Settings › Accounts, or see the app with sample data.")
+                .font(.system(size: 12))
+                .foregroundStyle(Glass.ink(0.6))
+                .fixedSize(horizontal: false, vertical: true)
+            GlassButton(label: "Show sample data", systemImage: "eye") {
+                preferences.showSampleData = true
             }
         }
     }
@@ -370,6 +392,40 @@ struct OutageNotice: View {
         saved
             ? "If this keeps happening, the \(name) key saved in Settings → Accounts may have been revoked: replace it there."
             : "If this keeps happening, add a \(name) API key in Settings → Accounts. The app reads it directly, so it does not go stale when another app's sign-in does."
+    }
+}
+
+// --------------------------------------------------------------------- //
+
+/// Says, above the rows, that they are the built-in sample and not the
+/// reader's usage, with the way back to the real reading one click away.
+struct SampleDataNotice: View {
+    let size: CGFloat
+
+    static let tint = Color(red: 0.553, green: 0.761, blue: 1.000)   // #8dc2ff
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "eye")
+                .font(.system(size: size, weight: .medium))
+            Text(UsageStore.sampleDataLabel)
+                .font(.system(size: size, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            GlassLink(title: "Turn off") { Preferences.shared.showSampleData = false }
+                .accessibilityLabel("Turn off sample data")
+        }
+        .foregroundStyle(Self.tint)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 11)
+        .background(
+            RoundedRectangle(cornerRadius: Glass.groupRadius, style: .continuous)
+                .fill(Self.tint.opacity(0.13))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Glass.groupRadius, style: .continuous)
+                .strokeBorder(Self.tint.opacity(0.32), lineWidth: 1)
+        )
     }
 }
 

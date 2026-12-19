@@ -10,6 +10,7 @@ enum RegressionTests {
     static func main() {
         ProviderFolderAccessTests.run()
         MainActor.assumeIsolated {
+            SampleDataTests.run()
             UsageRowRenderTests.run()
             SettingsTests.run()
         }
