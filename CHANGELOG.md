@@ -93,6 +93,10 @@ published with generated notes on the
 
 - The dropdown no longer opens in the middle of the screen after a display
   change; it opens under the menu bar item.
+- A Cursor reading no longer turns into "please define a budget" at launch
+  when its budget came from Cursor itself: a team Admin key using the team's
+  spend limit, or a personal dashboard reading. Clearing the local Cursor
+  budget now falls back to the team's spend limit straight away.
 - Local helper commands with more than 64 KB of output, such as the process
   listing used to find a running Conductor's keys, no longer stall until their
   timeout and come back empty.

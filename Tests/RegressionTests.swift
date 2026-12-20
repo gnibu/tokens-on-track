@@ -91,6 +91,7 @@ enum RegressionTests {
         testCursorAPIKeyIsNotASession()
         testCursorTeamSpendMapsCents()
         testCursorRebudgetsCachedSpend()
+        testCursorRebudgetKeepsProviderBudgets()
         testCursorReconnectMessages()
         testConductorCursorEnvironmentIsParsed()
         testBusiestWindowsIgnoreWhoOwnsThem()
@@ -960,6 +961,7 @@ enum RegressionTests {
         var cursor = Provider(name: "Cursor")
         cursor.loggedIn = true
         cursor.credentialSource = .keychain
+        // As a cache from before `spend_budget` holds it: no marker.
         cursor.error = CursorBudget.missingBudgetMessage
         cursor.windows = CursorBudget.unbudgetedWindows(monthlySpend: 8, now: instant)
         check(cursor.needsBudget, "an unbudgeted Cursor Admin reading must suppress its empty block")
@@ -981,6 +983,81 @@ enum RegressionTests {
             close(leftAlone.providers[0].windows[0].percent, 10),
             "dashboard percentages must not be rewritten by the budget field"
         )
+    }
+
+    /// The cache is re-budgeted at every launch. A reading whose budget did not
+    /// come from the local setting must survive that untouched, not turn into
+    /// "please define a budget" until the next poll.
+    private static func testCursorRebudgetKeepsProviderBudgets() {
+        let instant = date(2026, 9, 16, 12, 0, calendar: utcCalendar())
+
+        var admin = Provider(name: "Cursor")
+        admin.loggedIn = true
+        admin.credentialSource = .keychain
+        CursorBudget.applyAdminSpend(120, providerLimit: 500, monthlyBudget: nil, to: &admin, now: instant)
+        check(admin.ok && admin.plan == "$500/mo", "an Admin key with no local budget uses Cursor's team limit")
+        let cached = try? JSONDecoder().decode(
+            Report.self,
+            from: JSONEncoder().encode(Report(providers: [admin], date: instant))
+        )
+        check(cached?.providers.first == admin, "the budget's origin must survive the cache")
+
+        let launched = (cached ?? Report(providers: [admin], date: instant))
+            .rebudgetingCursor(monthlyBudget: nil, now: instant)
+            .providers[0]
+        check(
+            launched.ok && launched.error == nil && launched.plan == "$500/mo",
+            "launch must keep an Admin reading budgeted by Cursor's own limit"
+        )
+        check(close(launched.windows.first?.percent, 24), "$120 of $500 must stay 24%")
+
+        let nextMonth = date(2026, 10, 1, 9, 0, calendar: utcCalendar())
+        let relaunched = Report(providers: [admin], date: instant)
+            .rebudgetingCursor(monthlyBudget: nil, now: nextMonth)
+            .providers[0]
+        check(
+            relaunched.windows.first?.resetsAt == admin.windows.first?.resetsAt
+                && relaunched.windows.first?.windowSeconds == admin.windows.first?.windowSeconds,
+            "re-budgeting must keep September's reset, not re-date its spend into October"
+        )
+
+        let local = Report(providers: [launched], date: instant)
+            .rebudgetingCursor(monthlyBudget: 100, now: instant)
+            .providers[0]
+        check(local.plan == "$100/mo", "a local budget still overrides Cursor's team limit")
+        check(close(local.windows.first?.percent, 120), "$120 of a local $100 must be 120%")
+        let cleared = Report(providers: [local], date: instant)
+            .rebudgetingCursor(monthlyBudget: nil, now: instant)
+            .providers[0]
+        check(
+            cleared.ok && cleared.plan == "$500/mo",
+            "clearing the local budget must fall back to Cursor's team limit, as a poll would"
+        )
+
+        let summary: [String: Any] = [
+            "billingCycleStart": "2026-09-01T00:00:00.000Z",
+            "billingCycleEnd": "2026-10-01T00:00:00.000Z",
+            "membershipType": "pro",
+            "individualUsage": ["plan": ["used": 500, "limit": 2000, "totalPercentUsed": 25]],
+        ]
+        var dashboard = Provider(name: "Cursor")
+        dashboard.loggedIn = true
+        dashboard.credentialSource = .cursorApp
+        dashboard.windows = CursorBudget.windows(fromSummary: summary)
+        dashboard.plan = CursorBudget.plan(summary["membershipType"] as? String)
+        dashboard.ok = true
+        check(
+            dashboard.windows.count == 1 && dashboard.windows[0].spentUSD != nil,
+            "the dashboard fixture must be a month-only reading carrying API dollars"
+        )
+        for budget in [nil, 99.0] {
+            let rebudgeted = Report(providers: [dashboard], date: instant)
+                .rebudgetingCursor(monthlyBudget: budget, now: instant)
+            check(
+                rebudgeted.providers[0] == dashboard,
+                "a dashboard reading must be left alone by the local budget (\(budget.map { "$\($0)" } ?? "none"))"
+            )
+        }
     }
 
     private static func testCursorReconnectMessages() {

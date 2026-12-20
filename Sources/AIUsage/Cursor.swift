@@ -121,6 +121,34 @@ enum CursorBudget {
         ).filter { $0.label == "month" }
     }
 
+    /// An Admin-key reading: team dollar spend mapped through the local budget,
+    /// else Cursor's own team limit. Polls and cached re-budgets share it, so
+    /// the reading at launch is the one the last poll drew.
+    static func applyAdminSpend(
+        _ spent: Double,
+        providerLimit: Double?,
+        monthlyBudget: Double?,
+        to provider: inout Provider,
+        now: Date = Date()
+    ) {
+        provider.spendBudget = SpendBudget(providerLimitUSD: providerLimit)
+        guard let budget = monthlyBudget ?? providerLimit, budget.isFinite, budget > 0 else {
+            provider.ok = false
+            provider.stale = false
+            provider.plan = nil
+            provider.error = missingBudgetMessage
+            provider.windows = unbudgetedWindows(monthlySpend: spent, now: now)
+            return
+        }
+
+        provider.plan = plan(monthlyBudget: budget)
+        provider.windows = windows(monthlySpend: spent, monthlyBudget: budget, now: now)
+        if provider.error == nil || provider.error == missingBudgetMessage {
+            provider.ok = true
+            provider.error = nil
+        }
+    }
+
     static func unbudgetedWindows(monthlySpend: Double, now: Date = Date()) -> [UsageWindow] {
         OpenRouterBudget.unbudgetedWindows(
             dailySpend: 0,

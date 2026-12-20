@@ -1083,16 +1083,12 @@ enum Fetcher {
             return CursorAttempt(provider: provider, skipToNext: false)
         }
 
-        let budget = monthlyBudget ?? spend.limit
-        guard let budget, budget.isFinite, budget > 0 else {
-            provider.windows = CursorBudget.unbudgetedWindows(monthlySpend: spend.spent)
-            provider.error = CursorBudget.missingBudgetMessage
-            return CursorAttempt(provider: provider, skipToNext: false)
-        }
-
-        provider.plan = CursorBudget.plan(monthlyBudget: budget)
-        provider.windows = CursorBudget.windows(monthlySpend: spend.spent, monthlyBudget: budget)
-        provider.ok = true
+        CursorBudget.applyAdminSpend(
+            spend.spent,
+            providerLimit: spend.limit,
+            monthlyBudget: monthlyBudget,
+            to: &provider
+        )
         return CursorAttempt(provider: provider, skipToNext: false)
     }
 
