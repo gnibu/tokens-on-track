@@ -378,7 +378,7 @@ struct Provider: Codable, Identifiable, Equatable {
 /// Where a spend-mapped reading's budget can come from: the local setting
 /// first, else the limit the provider itself reported.
 struct SpendBudget: Codable, Equatable {
-    var providerLimitUSD: Double?
+    var providerLimitUSD: Double? = nil
 
     enum CodingKeys: String, CodingKey {
         case providerLimitUSD = "provider_limit_usd"
@@ -576,8 +576,12 @@ struct Report: Codable, Equatable {
             return copy
         }
         var provider = copy.providers[index]
-        guard let source = provider.spendBudget,
-              let monthly = provider.windows.first(where: { $0.label == "month" })?.spentUSD
+        // A cache from before the marker: only the Admin path ever asks for a
+        // Cursor budget, so that reading is still known to be spend-mapped.
+        let legacy = provider.error == CursorBudget.missingBudgetMessage ? SpendBudget() : nil
+        guard let source = provider.spendBudget ?? legacy,
+              let cached = provider.windows.first(where: { $0.label == "month" }),
+              let monthly = cached.spentUSD
         else { return copy }
 
         CursorBudget.applyAdminSpend(
@@ -587,6 +591,12 @@ struct Report: Codable, Equatable {
             to: &provider,
             now: now
         )
+        // Keep the period the spend was measured in. Re-dating it to `now`
+        // would carry last month's spend past its reset.
+        for slot in provider.windows.indices where provider.windows[slot].label == "month" {
+            provider.windows[slot].resetsAt = cached.resetsAt
+            provider.windows[slot].windowSeconds = cached.windowSeconds
+        }
         copy.providers[index] = provider
         return copy
     }

@@ -961,7 +961,9 @@ enum RegressionTests {
         var cursor = Provider(name: "Cursor")
         cursor.loggedIn = true
         cursor.credentialSource = .keychain
-        CursorBudget.applyAdminSpend(8, providerLimit: nil, monthlyBudget: nil, to: &cursor, now: instant)
+        // As a cache from before `spend_budget` holds it: no marker.
+        cursor.error = CursorBudget.missingBudgetMessage
+        cursor.windows = CursorBudget.unbudgetedWindows(monthlySpend: 8, now: instant)
         check(cursor.needsBudget, "an unbudgeted Cursor Admin reading must suppress its empty block")
         let report = Report(providers: [cursor], date: instant)
         let rebudgeted = report.rebudgetingCursor(monthlyBudget: 40, now: instant)
@@ -1008,6 +1010,16 @@ enum RegressionTests {
             "launch must keep an Admin reading budgeted by Cursor's own limit"
         )
         check(close(launched.windows.first?.percent, 24), "$120 of $500 must stay 24%")
+
+        let nextMonth = date(2026, 10, 1, 9, 0, calendar: utcCalendar())
+        let relaunched = Report(providers: [admin], date: instant)
+            .rebudgetingCursor(monthlyBudget: nil, now: nextMonth)
+            .providers[0]
+        check(
+            relaunched.windows.first?.resetsAt == admin.windows.first?.resetsAt
+                && relaunched.windows.first?.windowSeconds == admin.windows.first?.windowSeconds,
+            "re-budgeting must keep September's reset, not re-date its spend into October"
+        )
 
         let local = Report(providers: [launched], date: instant)
             .rebudgetingCursor(monthlyBudget: 100, now: instant)
