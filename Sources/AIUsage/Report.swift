@@ -255,6 +255,10 @@ struct Provider: Codable, Identifiable, Equatable {
     var credentialSource: OpenRouterCredential.Source?
     /// Nil when the provider does not report reset credits at all.
     var resetCredits: ResetCredits?
+    /// Set only when `windows` map dollar spend through a budget (Cursor's team
+    /// Admin key), so a local budget edit can be applied to the cached reading.
+    /// Nil when the provider supplied its own percentages and limit.
+    var spendBudget: SpendBudget?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -272,6 +276,7 @@ struct Provider: Codable, Identifiable, Equatable {
         case staleToken = "stale_token"
         case credentialSource = "credential_source"
         case resetCredits = "reset_credits"
+        case spendBudget = "spend_budget"
     }
 
     init(name: String) {
@@ -366,6 +371,17 @@ struct Provider: Codable, Identifiable, Equatable {
         staleToken = (try? box.decode(Bool.self, forKey: .staleToken)) ?? false
         credentialSource = try? box.decodeIfPresent(OpenRouterCredential.Source.self, forKey: .credentialSource)
         resetCredits = try? box.decodeIfPresent(ResetCredits.self, forKey: .resetCredits)
+        spendBudget = try? box.decodeIfPresent(SpendBudget.self, forKey: .spendBudget)
+    }
+}
+
+/// Where a spend-mapped reading's budget can come from: the local setting
+/// first, else the limit the provider itself reported.
+struct SpendBudget: Codable, Equatable {
+    var providerLimitUSD: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case providerLimitUSD = "provider_limit_usd"
     }
 }
 
@@ -456,6 +472,7 @@ struct Report: Codable, Equatable {
             // bare "not connected".
             carried.credentialSource = provider.credentialSource ?? old.credentialSource
             carried.windows = live
+            carried.spendBudget = old.spendBudget
             carried.measuredAt = measured
             carried.resetCredits = provider.resetCredits ?? old.resetCredits
             return carried
@@ -550,38 +567,26 @@ struct Report: Codable, Equatable {
     }
 
     /// Rebuild Cursor spend windows from cached dollars when the local budget
-    /// changes. Dashboard readings already carry API percentages, so they are
-    /// left alone — only the Admin-key spend mapping uses this path.
+    /// changes. Only readings marked as spend-mapped are touched: dashboard
+    /// readings carry Cursor's own percentages, and an Admin key falls back to
+    /// Cursor's team limit exactly as a fresh poll would.
     func rebudgetingCursor(monthlyBudget: Double?, now: Date = Date()) -> Report {
         var copy = self
         guard let index = copy.providers.firstIndex(where: { $0.kind == "cursor" }) else {
             return copy
         }
         var provider = copy.providers[index]
-        guard provider.windows.allSatisfy({ $0.model == nil }),
+        guard let source = provider.spendBudget,
               let monthly = provider.windows.first(where: { $0.label == "month" })?.spentUSD
         else { return copy }
 
-        guard let budget = monthlyBudget, budget.isFinite, budget > 0 else {
-            provider.ok = false
-            provider.stale = false
-            provider.plan = nil
-            provider.error = CursorBudget.missingBudgetMessage
-            provider.windows = CursorBudget.unbudgetedWindows(monthlySpend: monthly, now: now)
-            copy.providers[index] = provider
-            return copy
-        }
-
-        provider.plan = CursorBudget.plan(monthlyBudget: budget)
-        provider.windows = CursorBudget.windows(
-            monthlySpend: monthly,
-            monthlyBudget: budget,
+        CursorBudget.applyAdminSpend(
+            monthly,
+            providerLimit: source.providerLimitUSD,
+            monthlyBudget: monthlyBudget,
+            to: &provider,
             now: now
         )
-        if provider.error == CursorBudget.missingBudgetMessage {
-            provider.ok = true
-            provider.error = nil
-        }
         copy.providers[index] = provider
         return copy
     }
