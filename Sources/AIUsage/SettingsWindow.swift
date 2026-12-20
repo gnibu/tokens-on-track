@@ -273,23 +273,24 @@ struct SettingsView: View {
 
     private var accountsContent: some View {
         HStack(alignment: .top, spacing: 22) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("YOUR ACCOUNTS")
-                        .font(.system(size: 10, weight: .medium))
-                        .kerning(1)
-                        .foregroundStyle(Glass.ink(0.45))
-                        .padding(.bottom, 8)
-                    ForEach(accounts) { account in
-                        accountButton(account)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("YOUR ACCOUNTS")
+                            .font(.system(size: 10, weight: .medium))
+                            .kerning(1)
+                            .foregroundStyle(Glass.ink(0.45))
+                            .padding(.bottom, 8)
+                        ForEach(accounts) { account in
+                            accountButton(account)
+                        }
                     }
                 }
+                SampleDataSwitch()
             }
             .frame(width: 210)
 
             ScrollView {
-                SampleDataSwitch()
-                    .padding(.bottom, 16)
                 if let account = selectedAccount {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 12) {

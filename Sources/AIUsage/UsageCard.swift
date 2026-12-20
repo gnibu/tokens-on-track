@@ -66,8 +66,6 @@ struct DesktopUsageCard: View {
         VStack(alignment: .leading, spacing: 18) {
             header(verdict, noReading: noReading)
 
-            if store.showsSampleData { SampleDataNotice(size: 12) }
-
             OutageNotice(providers: shown, size: 12)
 
             if retrying {
@@ -125,7 +123,7 @@ struct DesktopUsageCard: View {
                     .foregroundStyle(Glass.ink(0.7))
                 Text(statusText(noReading: noReading))
                     .font(.system(size: 11))
-                    .foregroundStyle(Glass.ink(0.4))
+                    .foregroundStyle(store.showsSampleData ? Glass.sampleTint : Glass.ink(0.4))
             }
             .fixedSize()
 
@@ -145,6 +143,7 @@ struct DesktopUsageCard: View {
     /// when a reading landed, so a failed poll says so instead of claiming a
     /// freshness the card cannot back up.
     private func statusText(noReading: Bool) -> String {
+        if store.showsSampleData { return "sample" }
         if store.isRefreshing { return "refreshing…" }
         if noReading { return "retrying…" }
         return store.report?.ageLabel() ?? "never"
@@ -169,8 +168,6 @@ struct MenuUsageView: View {
         let blocks = shown.filter(\.hasVisibleReading)
 
         VStack(alignment: .leading, spacing: 16) {
-            if store.showsSampleData { SampleDataNotice(size: 11) }
-
             summary(verdict)
 
             OutageNotice(providers: shown, size: 11)
@@ -392,40 +389,6 @@ struct OutageNotice: View {
         saved
             ? "If this keeps happening, the \(name) key saved in Settings → Accounts may have been revoked: replace it there."
             : "If this keeps happening, add a \(name) API key in Settings → Accounts. The app reads it directly, so it does not go stale when another app's sign-in does."
-    }
-}
-
-// --------------------------------------------------------------------- //
-
-/// Says, above the rows, that they are the built-in sample and not the
-/// reader's usage, with the way back to the real reading one click away.
-struct SampleDataNotice: View {
-    let size: CGFloat
-
-    static let tint = Color(red: 0.553, green: 0.761, blue: 1.000)   // #8dc2ff
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "eye")
-                .font(.system(size: size, weight: .medium))
-            Text(UsageStore.sampleDataLabel)
-                .font(.system(size: size, weight: .medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 6)
-            GlassLink(title: "Turn off") { Preferences.shared.showSampleData = false }
-                .accessibilityLabel("Turn off sample data")
-        }
-        .foregroundStyle(Self.tint)
-        .padding(.vertical, 7)
-        .padding(.horizontal, 11)
-        .background(
-            RoundedRectangle(cornerRadius: Glass.groupRadius, style: .continuous)
-                .fill(Self.tint.opacity(0.13))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Glass.groupRadius, style: .continuous)
-                .strokeBorder(Self.tint.opacity(0.32), lineWidth: 1)
-        )
     }
 }
 

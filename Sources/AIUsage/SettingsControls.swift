@@ -1119,22 +1119,30 @@ private struct MinuteTimePicker: View {
 
 // --------------------------------------------------------------------- //
 
-/// Settings › Accounts › Show sample data: the demo mode. Sits above the
-/// account details, where someone with nothing connected looks first.
+/// Settings › Accounts › Show sample data: the demo mode. A small row at the
+/// foot of the account list, where someone with nothing connected looks, and
+/// out of the way of the account details for everyone else.
 struct SampleDataSwitch: View {
     @ObservedObject private var preferences = Preferences.shared
 
     var body: some View {
-        DividedRows {
-            SettingRow(
-                title: "Show sample data",
-                subtitle: preferences.showSampleData
-                    ? "On: the menu bar, dropdown and desktop card show example readings, not your usage. Your accounts below are unchanged."
-                    : "See the app with example readings for every service, without connecting one. Your own usage comes back when you turn it off."
-            ) {
+        VStack(spacing: 0) {
+            Divider().overlay(Color.white.opacity(0.04))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Show sample data")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Glass.ink(0.92))
+                    Text(preferences.showSampleData ? "On — not your usage" : "Try the app without an account")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Glass.ink(0.45))
+                }
+                Spacer(minLength: 8)
                 GlassSwitch(isOn: $preferences.showSampleData)
                     .accessibilityLabel("Show sample data")
             }
+            .padding(.horizontal, 4)
+            .padding(.top, 12)
         }
     }
 }

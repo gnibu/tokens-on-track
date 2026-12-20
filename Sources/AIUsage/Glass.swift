@@ -12,6 +12,10 @@ enum Glass {
     static let panelRadius: CGFloat = 20
     static let groupRadius: CGFloat = 14
 
+    /// The blue every surface names sample data in, apart from the pace
+    /// colours so it never reads as a warning.
+    static let sampleTint = Color(red: 0.553, green: 0.761, blue: 1.000)   // #8dc2ff
+
     /// Text on glass. The design works in white at five or six opacities.
     static func ink(_ opacity: Double) -> Color { .white.opacity(opacity) }
 

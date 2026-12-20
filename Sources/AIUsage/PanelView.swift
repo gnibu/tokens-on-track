@@ -29,12 +29,25 @@ struct PanelView: View {
             .padding(.top, 14)
 
             HStack(spacing: 6) {
-                if store.isOffline { GlassSpinner(size: 11) }
-                Text(usageStatusText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Glass.ink(0.4))
+                if store.showsSampleData {
+                    // Says what the reading is, where it always does: no
+                    // banner pushing the rows down or outshouting a warning.
+                    Text(UsageStore.sampleDataLabel)
+                        .foregroundStyle(Glass.sampleTint)
+                    Text("·").foregroundStyle(Glass.ink(0.4))
+                    Button("Turn off") { Preferences.shared.showSampleData = false }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Glass.sampleTint)
+                        .focusEffectDisabled()
+                        .accessibilityLabel("Turn off sample data")
+                } else {
+                    if store.isOffline { GlassSpinner(size: 11) }
+                    Text(usageStatusText)
+                        .foregroundStyle(Glass.ink(0.4))
+                }
                 Spacer()
             }
+            .font(.system(size: 11))
             .padding(.horizontal, 18)
             .padding(.top, 8)
             .padding(.bottom, 12)
@@ -58,7 +71,6 @@ struct PanelView: View {
     private var usageStatusText: String {
         let every = store.retryCadenceLabel
         guard let report = store.report else { return "No reading yet · retrying \(every)" }
-        if store.showsSampleData { return "Sample readings · polling paused" }
         if store.isRefreshing { return "Refreshing… · \(every)" }
         if report.hasNoReading { return "No reading yet · retrying \(every)" }
         let stale = report.isStale ? " (stale)" : ""

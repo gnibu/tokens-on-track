@@ -680,7 +680,7 @@ final class UsageStore: ObservableObject {
     }
 
     /// How every surface names the sample, so it is never read as real usage.
-    static let sampleDataLabel = "Sample data — not your usage"
+    static let sampleDataLabel = "Sample data, not your usage"
 
     /// Show sample data was switched. On: put the real reading aside and show
     /// the sample, with polling paused. Off: the real reading comes straight
