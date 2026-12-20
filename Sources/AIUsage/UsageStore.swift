@@ -409,6 +409,9 @@ final class UsageStore: ObservableObject {
         }
         let toFetch = ids ?? allIDs
 
+        // Sample data went on while discovery ran: ask no provider at all.
+        guard !showsSampleData else { return }
+
         // Charge each poll from when it started, so a slow timeout cannot push
         // the next try out past its cadence.
         let started = Date()
@@ -690,13 +693,8 @@ final class UsageStore: ObservableObject {
             heldReport = report
             report = SampleData.report()
         } else {
-            let preferences = Preferences.shared
-            // Budgets may have changed meanwhile; re-apply them as at launch.
-            report = heldReport?.rebudgetingOpenRouter(
-                monthlyBudget: preferences.openRouterMonthlyBudget
-            ).rebudgetingCursor(
-                monthlyBudget: preferences.cursorMonthlyBudget
-            )
+            // Budget edits made meanwhile were already applied to it.
+            report = heldReport
             heldReport = nil
             Task { await refresh() }
         }
@@ -719,17 +717,22 @@ final class UsageStore: ObservableObject {
     }
 
     private func openRouterBudgetChanged(_ budget: Double?) {
-        // The sample carries its own budget; the real one is re-applied on exit.
-        guard !showsSampleData, let current = report else { return }
-        let updated = current.rebudgetingOpenRouter(monthlyBudget: budget)
-        report = updated
-        write(updated)
-        redrawIcon()
+        rebudget { $0.rebudgetingOpenRouter(monthlyBudget: budget) }
     }
 
     private func cursorBudgetChanged(_ budget: Double?) {
-        guard !showsSampleData, let current = report else { return }
-        let updated = current.rebudgetingCursor(monthlyBudget: budget)
+        rebudget { $0.rebudgetingCursor(monthlyBudget: budget) }
+    }
+
+    /// A budget belongs to the real reading. While sample data is shown the
+    /// edit goes to the held reading, and the sample keeps its own budget.
+    private func rebudget(_ change: (Report) -> Report) {
+        if showsSampleData {
+            heldReport = heldReport.map(change)
+            return
+        }
+        guard let current = report else { return }
+        let updated = change(current)
         report = updated
         write(updated)
         redrawIcon()

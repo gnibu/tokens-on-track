@@ -72,7 +72,18 @@ enum SampleDataTests {
         down.profilePath = CodexProfile.defaultNormalizedPath
         down.loggedIn = true
         down.error = "token expired"
-        let cached = Report(providers: [real, down], date: Date(timeIntervalSince1970: 2_000_000_000))
+        // A cost-backed reading, so a budget edit has something real to change.
+        var router = Provider(name: "OpenRouter")
+        router.ok = true
+        router.loggedIn = true
+        router.windows = OpenRouterBudget.windows(dailySpend: 2, monthlySpend: 30, monthlyBudget: 100)
+        let cached = Report(providers: [real, down, router], date: Date(timeIntervalSince1970: 2_000_000_000))
+        // Always a change from what the test binary's defaults may hold from an
+        // earlier failed run.
+        let budget = preferences.openRouterMonthlyBudget
+        let launchBudget = (budget ?? 0) + 100
+        preferences.openRouterMonthlyBudget = launchBudget
+        defer { preferences.openRouterMonthlyBudget = budget }
         OutageDismissals.shared.dismiss(down)
         defer { OutageDismissals.shared.reconcile(providers: []) }
         do {
@@ -84,12 +95,15 @@ enum SampleDataTests {
         let cacheBytes = try? Data(contentsOf: UsageStore.cacheURL)
 
         let store = UsageStore(readsKeychain: false)
-        check(store.report == cached && !store.showsSampleData, "The store must start on the real cached reading")
+        // Launch re-applies the saved budget, so compare with what it shows.
+        guard let start = store.report, start.providers.map(\.id) == cached.providers.map(\.id),
+              !store.showsSampleData
+        else { fail("The store must start on the real cached reading") }
 
         preferences.showSampleData = true
         check(store.showsSampleData, "Turning the switch on must show sample data at once")
         check(store.report?.providers.count == 6, "Sample data must replace the real reading on every surface")
-        check(store.accountsReport == cached, "Settings › Accounts must keep describing the real accounts")
+        check(store.accountsReport == start, "Settings › Accounts must keep describing the real accounts")
         check(store.statusTooltip.hasPrefix(UsageStore.sampleDataLabel), "The menu bar tooltip must say it is sample data")
 
         var redemption: Fetcher.ResetRedemption?
@@ -100,18 +114,20 @@ enum SampleDataTests {
             fail("Sample data must never spend a real reset credit, got \(String(describing: redemption))")
         }
 
-        let budget = preferences.openRouterMonthlyBudget
-        // Always a change, even if an earlier failed run left a budget behind.
-        preferences.openRouterMonthlyBudget = (budget ?? 0) + 7
+        let edited = launchBudget + 7
+        preferences.openRouterMonthlyBudget = edited
         check(store.report?.providers.first { $0.kind == "openrouter" }?.plan == "$200/mo",
               "A budget edit must not rewrite the sample")
-        preferences.openRouterMonthlyBudget = budget
         check((try? Data(contentsOf: UsageStore.cacheURL)) == cacheBytes,
               "Sample data must never be written over the real usage.json")
 
         preferences.showSampleData = false
-        check(!store.showsSampleData && store.report == cached, "Turning the switch off must bring the real reading straight back")
-        check(store.accountsReport == cached, "Off, Settings and the surfaces must read the same report")
+        check(!store.showsSampleData, "Turning the switch off must leave sample data at once")
+        check(store.report?.providers.filter { $0.kind != "openrouter" } == start.providers.filter { $0.kind != "openrouter" },
+              "Turning the switch off must bring the real reading straight back, untouched")
+        check(store.report?.providers.first { $0.kind == "openrouter" }?.plan == OpenRouterBudget.plan(edited),
+              "A budget edited while sample data was on must apply to the real reading")
+        check(store.accountsReport == store.report, "Off, Settings and the surfaces must read the same report")
         check(!store.statusTooltip.contains(UsageStore.sampleDataLabel), "The sample label must go with the sample")
         check(OutageDismissals.shared.isDismissed(down), "A dismissed real warning must stay dismissed across sample data")
         check((try? Data(contentsOf: UsageStore.cacheURL)) == cacheBytes, "Turning sample data off must leave the cache alone")
@@ -122,7 +138,8 @@ enum SampleDataTests {
         let relaunched = UsageStore(readsKeychain: false)
         check(relaunched.showsSampleData && relaunched.report?.providers.count == 6,
               "A launch with Show sample data on must open on the sample")
-        check(relaunched.accountsReport == cached, "That launch must still hold the real reading for Settings and for later")
+        check(relaunched.accountsReport?.providers.map(\.id) == cached.providers.map(\.id),
+              "That launch must still hold the real reading for Settings and for later")
     }
     #endif
 
