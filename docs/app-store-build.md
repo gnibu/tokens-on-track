@@ -85,10 +85,14 @@ are read-only and stored as security-scoped bookmarks. Selecting a folder
 rather than an individual file supports providers replacing their credential
 files when refreshing a login. Cancel keeps the previous selection. A wrong
 folder or a failed bookmark save also keeps the previous grant. Use **Remove**
-to forget access, or **Choose again** when permissions expire or are revoked.
+to forget access, or **Allow again…** when permissions expire or are revoked.
+
+**Connect providers…** in Settings → Accounts asks for every main folder in one
+sheet, which opens by itself once when no folder is allowed yet. **Add another
+account…** under Claude or Codex selects the folders of additional accounts.
 
 The Store build does not inspect other processes, read their environments, or
-automatically search OpenCode files. It never changes Claude, Codex, OpenCode, Cursor
+search for files: OpenCode's login is read only once its folder is allowed. It never changes Claude, Codex, OpenCode, Cursor
 or Antigravity credentials, and does not trust self-signed certificates. Only manually entered keys are written to the app's own Keychain
 items. Cached readings may remain visible as stale after removing a grant.
 
