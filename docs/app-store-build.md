@@ -60,14 +60,15 @@ values live in `Config/*.xcconfig`.
 
 ## Provider connections
 
-Open the menu bar dropdown → **Settings → Connections**:
+Open the menu bar dropdown → **Settings → Accounts → Connect providers…**:
 
 - **Codex:** select `~/.codex`, containing `auth.json`.
 - **Cursor:** select `~/Library/Application Support/Cursor/User/globalStorage`,
   containing `state.vscdb`.
 - **Claude:** uses the existing Claude Code Keychain login. macOS may request
   consent; run Claude Code if the provider token expires.
-- **OpenCode Go:** add the API key from your OpenCode account in its Settings
+- **OpenCode Go:** select `~/.local/share/opencode`, containing `account.json`
+  or `auth.json`, or add the API key from your OpenCode account in its Settings
   section.
 - **OpenRouter:** add your key in its Settings section. Cursor also supports
   a manually entered team Admin key.
@@ -92,8 +93,9 @@ sheet, which opens by itself once when no folder is allowed yet. **Add another
 account…** under Claude or Codex selects the folders of additional accounts.
 
 The Store build does not inspect other processes, read their environments, or
-search for files: OpenCode's login is read only once its folder is allowed. It never changes Claude, Codex, OpenCode, Cursor
-or Antigravity credentials, and does not trust self-signed certificates. Only manually entered keys are written to the app's own Keychain
+search for files: OpenCode's login is read only once its folder is allowed. It never changes
+Claude, Codex, OpenCode, Cursor or Antigravity credentials, and does not trust
+self-signed certificates. Only manually entered keys are written to the app's own Keychain
 items. Cached readings may remain visible as stale after removing a grant.
 
 ## Local data and migration
