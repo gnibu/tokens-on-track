@@ -10,6 +10,19 @@ published with generated notes on the
 
 ### Added
 
+- App Store edition: a "Connect your providers" sheet asks for each provider's
+  folder in one place, with one Allow button each. It opens the first time
+  Settings is opened with no folder allowed, then from Connect providers…,
+  which replaces Detect accounts there. A wrong folder is refused with the
+  reason, and a folder macOS stopped sharing reads as Needs attention with
+  Allow again….
+- App Store edition: additional Claude and Codex accounts sit in a sub-menu
+  under their provider. Add another account… takes several folders at once and
+  names each account after its folder. A Claude folder must hold
+  `.claude.json`; any folder was accepted before.
+- App Store edition: OpenCode Go can read its login from
+  `~/.local/share/opencode` once that folder is allowed, besides a saved key.
+
 - Show sample data, in Settings → Accounts and in the dropdown while no
   service is connected: the menu bar, dropdown and desktop card show example
   readings for every supported service, labelled as sample data. Polling
