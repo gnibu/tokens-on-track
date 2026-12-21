@@ -151,7 +151,7 @@ struct SettingsView: View {
 
     private var accounts: [SettingsAccount] {
         SettingsAccount.catalog(
-            report: store.report, preferences: preferences,
+            report: store.accountsReport, preferences: preferences,
             discoveredClaudePaths: store.discoveredClaudePaths,
             discoveredCodexPaths: store.discoveredCodexPaths
         )
@@ -273,17 +273,20 @@ struct SettingsView: View {
 
     private var accountsContent: some View {
         HStack(alignment: .top, spacing: 22) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("YOUR ACCOUNTS")
-                        .font(.system(size: 10, weight: .medium))
-                        .kerning(1)
-                        .foregroundStyle(Glass.ink(0.45))
-                        .padding(.bottom, 8)
-                    ForEach(accounts) { account in
-                        accountButton(account)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("YOUR ACCOUNTS")
+                            .font(.system(size: 10, weight: .medium))
+                            .kerning(1)
+                            .foregroundStyle(Glass.ink(0.45))
+                            .padding(.bottom, 8)
+                        ForEach(accounts) { account in
+                            accountButton(account)
+                        }
                     }
                 }
+                SampleDataSwitch()
             }
             .frame(width: 210)
 

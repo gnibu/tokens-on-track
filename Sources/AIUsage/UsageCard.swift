@@ -123,7 +123,7 @@ struct DesktopUsageCard: View {
                     .foregroundStyle(Glass.ink(0.7))
                 Text(statusText(noReading: noReading))
                     .font(.system(size: 11))
-                    .foregroundStyle(Glass.ink(0.4))
+                    .foregroundStyle(store.showsSampleData ? Glass.sampleTint : Glass.ink(0.4))
             }
             .fixedSize()
 
@@ -143,6 +143,7 @@ struct DesktopUsageCard: View {
     /// when a reading landed, so a failed poll says so instead of claiming a
     /// freshness the card cannot back up.
     private func statusText(noReading: Bool) -> String {
+        if store.showsSampleData { return "sample" }
         if store.isRefreshing { return "refreshing…" }
         if noReading { return "retrying…" }
         return store.report?.ageLabel() ?? "never"
@@ -186,9 +187,27 @@ struct MenuUsageView: View {
                     }
                 }
             } else if shown.isEmpty {
-                Text(store.isRefreshing ? "fetching…" : "no data yet")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Glass.ink(0.5))
+                if !store.isRefreshing, store.report?.visibleProviders.isEmpty ?? true {
+                    noServiceYet
+                } else {
+                    Text(store.isRefreshing ? "fetching…" : "no data yet")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Glass.ink(0.5))
+                }
+            }
+        }
+    }
+
+    /// Nothing is set up on this Mac, so no poll will ever fill the list.
+    /// Say what to do, and offer the sample so the app can still be seen.
+    private var noServiceYet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("No service connected yet. Connect one in Settings › Accounts, or see the app with sample data.")
+                .font(.system(size: 12))
+                .foregroundStyle(Glass.ink(0.6))
+                .fixedSize(horizontal: false, vertical: true)
+            GlassButton(label: "Show sample data", systemImage: "eye") {
+                preferences.showSampleData = true
             }
         }
     }

@@ -179,6 +179,11 @@ private struct CardWindowView: View {
                 Button("Refresh now") {
                     Task { await store.refresh() }
                 }
+                if store.showsSampleData {
+                    Button("Turn off sample data") {
+                        Preferences.shared.showSampleData = false
+                    }
+                }
                 Button("Hide card") {
                     Preferences.shared.showDesktopCard = false
                 }

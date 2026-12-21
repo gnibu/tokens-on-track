@@ -166,6 +166,14 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(showCursorCosts, forKey: Keys.showCursorCosts) }
     }
 
+    /// Settings › Accounts › Show sample data: every surface shows the built-in
+    /// `SampleData` report instead of this Mac's usage, and polling pauses.
+    /// Lets someone with no service set up (App Review among them) see the app
+    /// work; turning it off brings the real reading straight back.
+    @Published var showSampleData: Bool {
+        didSet { defaults.set(showSampleData, forKey: Keys.showSampleData) }
+    }
+
     /// Providers the user has chosen not to see, by stable id. A never-set-up
     /// provider is hidden automatically; this is for hiding one you *do* have.
     @Published var hiddenProviders: Set<String> {
@@ -391,6 +399,7 @@ final class Preferences: ObservableObject {
         static let workingStartMinute = "workingStartMinute"
         static let workingEndMinute = "workingEndMinute"
         static let showDesktopCard = "showDesktopCard"
+        static let showSampleData = "showSampleData"
         static let desktopCardFloats = "desktopCardFloats"
         static let desktopCardAnchor = "desktopCardAnchor"
         static let usageThreshold = "usageThreshold"
@@ -494,6 +503,7 @@ final class Preferences: ObservableObject {
             cursorMonthlyBudget = nil
         }
         showCursorCosts = defaults.bool(forKey: Keys.showCursorCosts)
+        showSampleData = defaults.bool(forKey: Keys.showSampleData)
         hiddenProviders = Set(defaults.stringArray(forKey: Keys.hiddenProviders) ?? [])
         claudeConfiguredPaths = defaults.stringArray(forKey: Keys.claudeConfiguredPaths) ?? []
         claudeRememberedPaths = Set(defaults.stringArray(forKey: Keys.claudeRememberedPaths) ?? [])

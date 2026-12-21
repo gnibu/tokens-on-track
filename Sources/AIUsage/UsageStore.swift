@@ -11,17 +11,31 @@ final class UsageStore: ObservableObject {
     /// desktop card both need it, and only one of them can own it.
     static let shared = UsageStore()
 
+    /// What the reading surfaces draw: this Mac's usage, or `SampleData`
+    /// while Show sample data is on.
     @Published private(set) var report: Report? {
         didSet {
-            if let report {
+            // Sample providers never fail, so reconciling against them would
+            // forget every warning the user dismissed on their real accounts.
+            if let report, !showsSampleData {
                 OutageDismissals.shared.reconcile(providers: report.providers)
             }
         }
     }
+    /// True while `report` is the built-in sample, so surfaces can label it
+    /// and nothing mistakes it for the user's usage.
+    @Published private(set) var showsSampleData = false
+    /// The real reading, put aside while sample data is on screen and put
+    /// back the moment it is turned off.
+    private var heldReport: Report?
+
+    /// What Settings › Accounts describes: always this Mac's real accounts,
+    /// never the sample, so sample data cannot make a service look connected.
+    var accountsReport: Report? { showsSampleData ? heldReport : report }
     @Published private(set) var isRefreshing = false
-    @Published private(set) var hasSavedOpenRouterKey = OpenRouterKeychain.read() != nil
-    @Published private(set) var hasSavedOpenCodeGoKey = OpenCodeGoKeychain.read() != nil
-    @Published private(set) var hasSavedCursorKey = CursorKeychain.read() != nil
+    @Published private(set) var hasSavedOpenRouterKey: Bool
+    @Published private(set) var hasSavedOpenCodeGoKey: Bool
+    @Published private(set) var hasSavedCursorKey: Bool
     @Published private(set) var hasKeychainDenials = Fetcher.hasKeychainDenials
     @Published private(set) var statusImage: NSImage = StatusIcon.image(segments: [])
     /// Spells out both readings for whatever the item is drawn as, since the
@@ -95,7 +109,13 @@ final class UsageStore: ObservableObject {
     private var preferenceWatches: Set<AnyCancellable> = []
     private var clockObservers: [NSObjectProtocol] = []
 
-    private init() {
+    /// The app uses `shared`. Tests build their own with `readsKeychain`
+    /// false: a freshly compiled test binary reading the login keychain makes
+    /// macOS stop and ask the person at the keyboard.
+    init(readsKeychain: Bool = true) {
+        hasSavedOpenRouterKey = readsKeychain && OpenRouterKeychain.read() != nil
+        hasSavedOpenCodeGoKey = readsKeychain && OpenCodeGoKeychain.read() != nil
+        hasSavedCursorKey = readsKeychain && CursorKeychain.read() != nil
         let preferences = Preferences.shared
         workSchedule = preferences.workSchedule
         loadCache()
@@ -106,6 +126,13 @@ final class UsageStore: ObservableObject {
             monthlyBudget: preferences.cursorMonthlyBudget
         )
         redrawIcon()
+        if preferences.showSampleData { sampleDataChanged(true) }
+
+        preferences.$showSampleData
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] on in self?.sampleDataChanged(on) }
+            .store(in: &preferenceWatches)
 
         preferences.$refreshMinutes
             .removeDuplicates()
@@ -224,6 +251,10 @@ final class UsageStore: ObservableObject {
     /// Spend one of a provider's reset credits, then re-read that provider so
     /// the cleared rows and the new credit count land straight away.
     func redeemResetCredit(providerID: String, claudeGrantID: String? = nil) async -> Fetcher.ResetRedemption {
+        // The sample shares ids with real accounts: never spend a real reset from it.
+        guard !showsSampleData else {
+            return .failed("this is sample data — turn off Show sample data to use your own resets")
+        }
         guard redeemingProviders.insert(providerID).inserted else {
             return .failed("a reset is already in progress for this account")
         }
@@ -261,6 +292,7 @@ final class UsageStore: ObservableObject {
     /// so an unreachable one is retried every minute while the rest keep the
     /// user's interval and are not hammered alongside it.
     private func refreshDue() async {
+        guard !showsSampleData else { return await refresh() }
         let now = Date()
         let due = dueNames(at: now)
         // Everyone due this round is the normal interval, so it stamps the
@@ -293,6 +325,14 @@ final class UsageStore: ObservableObject {
     }
 
     private func refresh(ids: [String]?, full: Bool) async {
+        // Sample data: no provider is asked and nothing is written. A refresh
+        // only rebuilds the sample against the clock, so it never goes stale.
+        if showsSampleData {
+            report = SampleData.report()
+            redrawIcon()
+            scheduleTimer()
+            return
+        }
         // Store screenshots: show the sample cache under AI_USAGE_DIR as written.
         guard ProcessInfo.processInfo.environment["AI_USAGE_FROZEN"] == nil else { return }
         guard !isRefreshing else { return }
@@ -369,6 +409,9 @@ final class UsageStore: ObservableObject {
         }
         let toFetch = ids ?? allIDs
 
+        // Sample data went on while discovery ran: ask no provider at all.
+        guard !showsSampleData else { return }
+
         // Charge each poll from when it started, so a slow timeout cannot push
         // the next try out past its cadence.
         let started = Date()
@@ -383,6 +426,9 @@ final class UsageStore: ObservableObject {
             openRouterMonthlyBudget: preferences.openRouterMonthlyBudget,
             cursorMonthlyBudget: preferences.cursorMonthlyBudget
         )
+        // Sample data went on while this poll was out: drop it rather than
+        // fold it into the sample. Turning sample data off polls again.
+        guard !showsSampleData else { return }
         let merged = merging(fetched, full: full, at: Date(), allIDs: allIDs)
         hasKeychainDenials = Fetcher.hasKeychainDenials
         Preferences.shared.rememberModelLimits(merged.scopedModelLimits)
@@ -575,7 +621,10 @@ final class UsageStore: ObservableObject {
     /// than a repeating timer so each provider's own cadence can take effect.
     private func scheduleTimer() {
         refreshTimer?.invalidate()
-        let delay = nextDelay()
+        // Sample data has no provider cadence to follow, only the user's interval.
+        let delay = showsSampleData
+            ? max(60, Preferences.shared.refreshMinutes * 60)
+            : nextDelay()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in await self?.refreshDue() }
         }
@@ -618,7 +667,8 @@ final class UsageStore: ObservableObject {
         }
         statusTooltip = lines.isEmpty
             ? "Tokens on Track — no reading yet · retrying \(retryCadenceLabel)"
-            : (lines + [Pace.targetExplainer]).joined(separator: "\n")
+            : ((showsSampleData ? [Self.sampleDataLabel] : []) + lines + [Pace.targetExplainer])
+                .joined(separator: "\n")
 
         var parts: StatusIcon.Parts = []
         if preferences.showLogoInMenuBar { parts.insert(.mark) }
@@ -627,6 +677,29 @@ final class UsageStore: ObservableObject {
         if preferences.showWindowInMenuBar { parts.insert(.window) }
 
         statusImage = StatusIcon.image(segments: segments, parts: parts)
+    }
+
+    /// How every surface names the sample, so it is never read as real usage.
+    static let sampleDataLabel = "Sample data, not your usage"
+
+    /// Show sample data was switched. On: put the real reading aside and show
+    /// the sample, with polling paused. Off: the real reading comes straight
+    /// back, then one poll brings it up to date.
+    private func sampleDataChanged(_ on: Bool) {
+        guard on != showsSampleData else { return }
+        // Flip the flag before `report`, so its didSet sees the new mode.
+        showsSampleData = on
+        if on {
+            heldReport = report
+            report = SampleData.report()
+        } else {
+            // Budget edits made meanwhile were already applied to it.
+            report = heldReport
+            heldReport = nil
+            Task { await refresh() }
+        }
+        redrawIcon()
+        scheduleTimer()
     }
 
     /// Re-render after a preference change that only affects the icon.
@@ -644,16 +717,22 @@ final class UsageStore: ObservableObject {
     }
 
     private func openRouterBudgetChanged(_ budget: Double?) {
-        guard let current = report else { return }
-        let updated = current.rebudgetingOpenRouter(monthlyBudget: budget)
-        report = updated
-        write(updated)
-        redrawIcon()
+        rebudget { $0.rebudgetingOpenRouter(monthlyBudget: budget) }
     }
 
     private func cursorBudgetChanged(_ budget: Double?) {
+        rebudget { $0.rebudgetingCursor(monthlyBudget: budget) }
+    }
+
+    /// A budget belongs to the real reading. While sample data is shown the
+    /// edit goes to the held reading, and the sample keeps its own budget.
+    private func rebudget(_ change: (Report) -> Report) {
+        if showsSampleData {
+            heldReport = heldReport.map(change)
+            return
+        }
         guard let current = report else { return }
-        let updated = current.rebudgetingCursor(monthlyBudget: budget)
+        let updated = change(current)
         report = updated
         write(updated)
         redrawIcon()
@@ -661,7 +740,8 @@ final class UsageStore: ObservableObject {
 
     private func clockContextChanged() {
         redrawIcon()
-        if let report {
+        // No notification is ever raised for sample data.
+        if let report, !showsSampleData {
             Notifier.evaluate(report, evaluateUsage: false)
         }
         scheduleNextBoundary()
@@ -676,7 +756,7 @@ final class UsageStore: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.redrawIcon()
-                if let report = self.report {
+                if let report = self.report, !self.showsSampleData {
                     Notifier.evaluate(report, evaluateUsage: false)
                 }
                 self.scheduleNextBoundary()
@@ -695,6 +775,9 @@ final class UsageStore: ObservableObject {
     }
 
     private func write(_ report: Report) {
+        // The cache is this Mac's real usage, read by agents and the next
+        // launch: the sample must never land in it.
+        guard !showsSampleData else { return }
         do {
             try FileManager.default.createDirectory(
                 at: Self.stateDirectory, withIntermediateDirectories: true
