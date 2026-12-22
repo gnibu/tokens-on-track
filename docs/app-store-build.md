@@ -40,12 +40,11 @@ Store distribution signing and provisioning, and signs the installer package.
 fallback in this workflow. A distribution export is for the Store, not direct
 installation; use the development build locally and TestFlight for beta tests.
 
-### Try a Store build locally
-
-`.agents/skills/app-store-sandbox/proof.sh` leaves a development-signed Store
-app in `.build/Tokens on Track.xcarchive`. Quit the installed copy, then run
-the test build from a copy outside the repository, because some agent hosts end
-processes started from the working tree when a turn ends:
+**Try a Store build locally:** `.agents/skills/app-store-sandbox/proof.sh`
+leaves a development-signed Store app in `.build/Tokens on Track.xcarchive`.
+Quit the installed copy, then run the test build from a copy outside the
+repository, because some agent hosts end processes started from the working
+tree when a turn ends:
 
 ```sh
 osascript -e 'quit app "Tokens on Track"'
