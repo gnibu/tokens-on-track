@@ -15,27 +15,81 @@ enum AccountFolderPicker {
     @MainActor
     static func choose(for provider: AccountProvider, expectedPath: String? = nil) -> URL? {
         let folder = startFolder(for: provider, expectedPath: expectedPath)
-        let panel = NSOpenPanel()
-        #if APP_STORE
-        panel.title = "Connect \(provider.rawValue)"
-        panel.message = "Select \(folder.lastPathComponent), then click Allow Read Access."
-        panel.prompt = "Allow Read Access"
-        #else
+        let panel = NSOpenPanel.readAccess(
+            title: "Connect \(provider.rawValue)",
+            message: "Select “\(folder.lastPathComponent)”, then click Allow Read Access.",
+            beside: folder
+        )
+        #if !APP_STORE
         panel.title = "Add \(provider.rawValue) profile"
         panel.message = provider == .codex
             ? "Choose a CODEX_HOME folder containing auth.json. Use ⇧⌘G to enter a path."
             : "Choose the folder used as CLAUDE_CONFIG_DIR. Use ⇧⌘G to enter a path."
         panel.prompt = "Choose Folder"
         #endif
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.showsHiddenFiles = true
-        // Beside the folder, where it can be selected, as ProviderFolderRow does.
-        panel.directoryURL = folder.deletingLastPathComponent()
         guard panel.runModal() == .OK else { return nil }
         return panel.url
+    }
+
+    #if APP_STORE
+    /// Additional accounts: one folder each, several at once.
+    @MainActor
+    static func chooseSeveral(for provider: AccountProvider) -> [URL] {
+        let panel = NSOpenPanel.readAccess(
+            title: "Add \(provider.rawValue) accounts",
+            message: "Select one or more \(provider.rawValue) folders (⌘-click for several), then click Allow Read Access.",
+            beside: startFolder(for: provider)
+        )
+        panel.allowsMultipleSelection = true
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    /// Keeps access to each folder that is a profile and not yet an account;
+    /// says why the others were refused.
+    @MainActor
+    static func saveSeveral(
+        _ urls: [URL], for provider: AccountProvider, existingIDs: Set<String>
+    ) -> (accounts: [DetectedAccount], refusals: [String]) {
+        var accounts: [DetectedAccount] = []
+        var refusals: [String] = []
+        for url in urls {
+            let candidate = DetectedAccount(provider: provider, path: canonicalPath(url, for: provider))
+            // A Codex account macOS stopped letting the app read is allowed again instead.
+            let readable = provider == .claude || CodexAccountAccess.shared.grant(candidate.path) == .allowed
+            guard !(existingIDs.contains(candidate.id) && readable) else {
+                refusals.append("“\(url.lastPathComponent)” is already added.")
+                continue
+            }
+            do { accounts.append(DetectedAccount(provider: provider, path: try save(url, for: provider))) }
+            catch { refusals.append(error.localizedDescription) }
+        }
+        return (accounts, refusals)
+    }
+
+    /// Picks additional accounts and keeps the folders that are profiles.
+    /// Nil when the person cancelled; otherwise whether any was added and why
+    /// the others were refused.
+    @MainActor
+    static func addSeveral(
+        for provider: AccountProvider, existingIDs: Set<String>
+    ) -> (added: Bool, refusals: [String])? {
+        let urls = chooseSeveral(for: provider)
+        guard !urls.isEmpty else { return nil }
+        let result = saveSeveral(urls, for: provider, existingIDs: existingIDs)
+        for account in result.accounts {
+            // One allowed again keeps the name it was given.
+            _ = account.add(label: existingIDs.contains(account.id) ? nil : account.folderLabel)
+        }
+        return (!result.accounts.isEmpty, result.refusals)
+    }
+    #endif
+
+    private static func canonicalPath(_ url: URL, for provider: AccountProvider) -> String {
+        ProfileFolderIdentity.canonicalPath(
+            ClaudeProfile.normalizedPath(url.path),
+            defaultPath: provider == .codex ? CodexProfile.defaultNormalizedPath : ClaudeProfile.defaultNormalizedPath,
+            defaultFolderName: provider == .codex ? ".codex" : ".claude"
+        )
     }
 
     /// The profile folder the picker opens beside: the account's own, or
@@ -50,11 +104,7 @@ enum AccountFolderPicker {
 
     @MainActor
     static func save(_ url: URL, for provider: AccountProvider, expectedPath: String? = nil) throws -> String {
-        let path = ProfileFolderIdentity.canonicalPath(
-            ClaudeProfile.normalizedPath(url.path),
-            defaultPath: provider == .codex ? CodexProfile.defaultNormalizedPath : ClaudeProfile.defaultNormalizedPath,
-            defaultFolderName: provider == .codex ? ".codex" : ".claude"
-        )
+        let path = canonicalPath(url, for: provider)
         try ProfileFolderIdentity.validate(path, expectedPath: expectedPath)
         #if APP_STORE
         return try provider == .codex
@@ -63,7 +113,7 @@ enum AccountFolderPicker {
         #else
         if provider == .codex,
            !FileManager.default.isReadableFile(atPath: url.appendingPathComponent("auth.json").path) {
-            throw ProviderFolderAccess.AccessError.wrongFolder("auth.json")
+            throw ProviderFolderAccess.AccessError.wrongFolder(chosen: url.lastPathComponent, provider: "Codex", missing: "auth.json")
         }
         return path
         #endif
@@ -272,6 +322,16 @@ struct DetectedAccount: Identifiable {
         provider == .claude ? ClaudeProfile.keychainService(for: path) : CodexProfile.providerID(for: path)
     }
 
+    /// ".claude-work" → "Claude Work", so several accounts on the same plan
+    /// stay apart. The default folder has no name of its own.
+    var folderLabel: String? {
+        guard path != ClaudeProfile.defaultNormalizedPath, path != CodexProfile.defaultNormalizedPath else { return nil }
+        return URL(fileURLWithPath: path).lastPathComponent
+            .split(whereSeparator: { ".-_ ".contains($0) })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
     @MainActor
     func add(label: String? = nil) -> String {
         let preferences = Preferences.shared
@@ -304,6 +364,7 @@ enum AccountDiscovery {
     }
 }
 
+#if !APP_STORE
 struct DetectAccountsSheet: View {
     let existingIDs: Set<String>
     let onAdded: (String) -> Void
@@ -316,15 +377,6 @@ struct DetectAccountsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Detected accounts").font(.system(size: 20, weight: .semibold))
-            #if APP_STORE
-            Text("Choose a Claude Code or Codex profile folder to track. \(ProviderFolder.accessNote)")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Add Claude folder…") { chooseFolder(.claude) }
-                Button("Add Codex folder…") { chooseFolder(.codex) }
-            }
-            #else
             Text("Local Claude Code and Codex profiles. Select the ones to track.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
             if scanning {
@@ -365,19 +417,13 @@ struct DetectAccountsSheet: View {
             Text("Profiles are found from default folders and running CLI sessions. Other providers use their existing automatic detection when you refresh usage.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            #endif
-            if let folderError {
-                Text(folderError).font(.system(size: 12)).foregroundStyle(.red)
-            }
             Divider()
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                #if !APP_STORE
                 Button("Add selected") { addSelected() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(selected.isEmpty || scanning)
-                #endif
             }
         }
         .padding(28)
@@ -387,21 +433,7 @@ struct DetectAccountsSheet: View {
         .task { await scan() }
     }
 
-    @State private var folderError: String?
-
-    private func chooseFolder(_ provider: AccountProvider) {
-        guard let url = AccountFolderPicker.choose(for: provider) else { return }
-        do {
-            let path = try AccountFolderPicker.save(url, for: provider)
-            let candidate = DetectedAccount(provider: provider, path: path)
-            onAdded(candidate.add())
-            store.connectionsChanged()
-            dismiss()
-        } catch { folderError = error.localizedDescription }
-    }
-
     private func scan() async {
-        #if !APP_STORE
         let preferences = Preferences.shared
         let knownClaude = preferences.claudeConfiguredPaths + Array(preferences.claudeRememberedPaths)
             + Array(preferences.claudeIgnoredPaths) + store.discoveredClaudePaths
@@ -418,7 +450,6 @@ struct DetectAccountsSheet: View {
         guard !Task.isCancelled else { return }
         candidates = result
         selected = AccountDiscovery.preselectedIDs(result, existingIDs: existingIDs, ignoredIDs: ignoredIDs)
-        #endif
         scanning = false
     }
 
@@ -430,3 +461,4 @@ struct DetectAccountsSheet: View {
         dismiss()
     }
 }
+#endif

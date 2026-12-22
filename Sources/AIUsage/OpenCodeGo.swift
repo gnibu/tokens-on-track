@@ -64,9 +64,17 @@ enum OpenCodeGoCredential {
         let authoritative: Bool
     }
 
-    static let dataDirectory = ("~/.local/share/opencode" as NSString).expandingTildeInPath
-    static let accountPath = (dataDirectory as NSString).appendingPathComponent("account.json")
-    static let legacyAuthPath = (dataDirectory as NSString).appendingPathComponent("auth.json")
+    /// The files holding OpenCode's login, newest format first.
+    static let fileNames = ["account.json", "auth.json"]
+
+    /// The logins saved in OpenCode's data folder.
+    static func candidates(in folder: URL) -> [Candidate] {
+        zip(fileNames, [key(inAccountStore:), key(inLegacyAuth:)]).compactMap { name, parse in
+            FileManager.default.contents(atPath: folder.appendingPathComponent(name).path)
+                .flatMap(parse)
+                .map { Candidate(key: $0, source: .openCode, authoritative: false) }
+        }
+    }
 
     static func key(inLegacyAuth data: Data) -> String? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

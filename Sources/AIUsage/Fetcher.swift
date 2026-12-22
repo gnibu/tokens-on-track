@@ -804,15 +804,12 @@ enum Fetcher {
         if let key = OpenCodeGoKeychain.read() {
             candidates.append(.init(key: key, source: .keychain, authoritative: true))
         }
-        #if !APP_STORE
-        if let raw = FileManager.default.contents(atPath: OpenCodeGoCredential.accountPath),
-           let key = OpenCodeGoCredential.key(inAccountStore: raw) {
-            candidates.append(.init(key: key, source: .openCode, authoritative: false))
-        }
-        if let raw = FileManager.default.contents(atPath: OpenCodeGoCredential.legacyAuthPath),
-           let key = OpenCodeGoCredential.key(inLegacyAuth: raw) {
-            candidates.append(.init(key: key, source: .openCode, authoritative: false))
-        }
+        #if APP_STORE
+        candidates += (try? ProviderFolderAccess.shared.withFolder(for: .opencode) {
+            OpenCodeGoCredential.candidates(in: $0)
+        }) ?? []
+        #else
+        candidates += OpenCodeGoCredential.candidates(in: ProviderFolder.opencode.suggestedURL)
         let environment = ProcessInfo.processInfo.environment
         for name in ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"] {
             if let key = environment[name], !key.isEmpty {

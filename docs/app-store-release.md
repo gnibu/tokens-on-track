@@ -87,7 +87,7 @@ business model is a paid app download.
 - [ ] Upload through Xcode Organizer using App Store Connect distribution; resolve processing or validation errors. See [Apple's upload instructions](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
 - [ ] Install the processed build through TestFlight and test on another Mac or a clean account without the prototype's permissions.
 - [ ] Verify live reads from all six providers, including first-time Claude Keychain consent, newly entered OpenCode Go and OpenRouter keys, and Antigravity after choosing `~/.gemini` with Antigravity open.
-- [ ] Exercise the actual folder chooser and cancellation; test permissions and credential replacement on a fresh account. Saved-bookmark relaunch with live providers and unit tests for removal/revocation/replacement already pass locally.
+- [ ] Exercise the actual folder chooser and cancellation, from Connect providers… and, with several folders at once, from Add another account…; test permissions and credential replacement on a fresh account. Saved-bookmark relaunch with live providers and unit tests for removal/revocation/replacement already pass locally.
 - [ ] Verify menu bar, desktop card, notifications, user-enabled launch at login, offline behavior, stale credentials, and API errors.
 - [ ] Test the advertised macOS versions and architectures; correct the declared support if necessary.
 - [ ] Verify installation alongside or over the GitHub version according to the chosen bundle-ID strategy, without duplicate login items or lost settings.

@@ -143,9 +143,15 @@ saved key, which the dialog states before saving.
 profiles found in running CLI sessions. Select new profiles to add; existing
 ones are marked *Already added*, and previously removed profiles stay unticked
 until you select them. A folder being found does not guarantee its
-login is valid; check the connection status after adding it. The App Store
-edition provides folder choosers instead of scanning processes and folders.
+login is valid; check the connection status after adding it.
 Other providers keep their existing automatic detection on usage refresh.
+
+The App Store edition can only read folders you select, so it has **Connect
+providers…** instead: one sheet with an Allow button for the folder of Codex,
+Cursor, Antigravity and OpenCode Go (Claude needs none, macOS asks for its
+Keychain login). It opens by itself the first time you open Settings. Additional
+Claude and Codex accounts are listed under their provider, in that sheet and in
+Accounts; **Add another account…** in either place accepts several folders at once.
 
 Screenshots are captured by `.agents/skills/glass-ui-changes/capture.sh`.
 
