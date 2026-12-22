@@ -57,9 +57,10 @@ ps -axo pid,command | grep AIUsage
 - Check the path `ps` prints: relaunching `/Applications/Tokens on Track.app`
   silently replaces the test build.
 - The test build has the same bundle ID as the TestFlight or App Store install,
-  so it shares its container (`~/Library/Containers/io.github.ai-usage`):
-  settings, folder grants and Keychain items. Grants saved by the installed app
-  may not resolve under the development signature and then show **Allow again…**.
+  so it shares its container (`~/Library/Containers/io.github.ai-usage`), with
+  its settings and folder grants, and its Keychain items. Under the development
+  signature, grants saved by the installed app may not resolve and show
+  **Allow again…**, and macOS may ask for Keychain access again.
 - To go back, quit the test build, reopen `/Applications/Tokens on Track.app`
   and delete the `(test)` copy.
 
