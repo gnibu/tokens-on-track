@@ -40,6 +40,30 @@ Store distribution signing and provisioning, and signs the installer package.
 fallback in this workflow. A distribution export is for the Store, not direct
 installation; use the development build locally and TestFlight for beta tests.
 
+**Try a Store build locally:** `.agents/skills/app-store-sandbox/proof.sh`
+leaves a development-signed Store app in `.build/Tokens on Track.xcarchive`.
+Quit the installed copy, then run the test build from a copy outside the
+repository, because some agent hosts end processes started from the working
+tree when a turn ends:
+
+```sh
+osascript -e 'quit app "Tokens on Track"'
+ditto ".build/Tokens on Track.xcarchive/Products/Applications/Tokens on Track.app" \
+  ~/Applications/"Tokens on Track (test).app"
+open -n ~/Applications/"Tokens on Track (test).app"
+ps -axo pid,command | grep AIUsage
+```
+
+- Check the path `ps` prints: relaunching `/Applications/Tokens on Track.app`
+  silently replaces the test build.
+- The test build has the same bundle ID as the TestFlight or App Store install,
+  so it shares its container (`~/Library/Containers/io.github.ai-usage`), with
+  its settings and folder grants, and its Keychain items. Under the development
+  signature, grants saved by the installed app may not resolve and show
+  **Allow again…**, and macOS may ask for Keychain access again.
+- To go back, quit the test build, reopen `/Applications/Tokens on Track.app`
+  and delete the `(test)` copy.
+
 Versions come from `versioning.py`, shared with the direct edition. To upload
 another build from the same commit, pass `STORE_BUILD_NUMBER=33` (or the next
 unused higher number) to the archive command. Use
