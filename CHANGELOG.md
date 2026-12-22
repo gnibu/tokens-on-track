@@ -17,7 +17,8 @@ published with generated notes on the
   reason, and a folder macOS stopped sharing reads as Needs attention with
   Allow again….
 - App Store edition: additional Claude and Codex accounts sit in a sub-menu
-  under their provider. Add another account… takes several folders at once and
+  under their provider, and Connect providers… lists them under their row.
+  Add another account…, in either place, takes several folders at once and
   names each account after its folder. A Claude folder must hold
   `.claude.json`; any folder was accepted before.
 - App Store edition: OpenCode Go can read its login from
