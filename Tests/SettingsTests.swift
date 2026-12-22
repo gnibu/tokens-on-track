@@ -17,6 +17,7 @@ enum SettingsTests {
         #if APP_STORE
         testSeveralFoldersAreAddedAtOnce()
         testConnectSheetOpensByItselfOnce()
+        testConnectSheetListsExtraFolderAccounts()
         #endif
     }
 
@@ -217,6 +218,19 @@ enum SettingsTests {
         defaults.removeObject(forKey: ProviderFolder.antigravity.bookmarkKey)
         preferences.offeredFolderAccess = true
         check(!ConnectProvidersSheet.shouldOpenByItself(access: access), "The sheet must not come back by itself")
+    }
+
+    private static func testConnectSheetListsExtraFolderAccounts() {
+        func codex(_ path: String) -> SettingsAccount {
+            let entry = CodexProfile.Entry(normalizedPath: path, providerID: CodexProfile.providerID(for: path), source: .configured, preferenceRank: 0)
+            return SettingsAccount(id: entry.id, kind: "codex", brand: "Codex", name: path, provider: nil, connection: .codex(entry))
+        }
+        let custom = codex("/fixture/.codex-work")
+        check(ConnectProvidersSheet.extraAccounts(.codex, in: [custom]).map(\.id) == [custom.id],
+              "A custom Codex account stays listed when the default one was removed")
+        check(ConnectProvidersSheet.extraAccounts(.codex, in: [codex(CodexProfile.defaultNormalizedPath), custom]).map(\.id) == [custom.id],
+              "The default account is the row itself, not an extra one")
+        check(ConnectProvidersSheet.extraAccounts(.claude, in: [custom]).isEmpty, "Each row lists only its own provider")
     }
     #endif
 

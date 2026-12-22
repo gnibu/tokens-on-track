@@ -6,6 +6,16 @@ enum ProviderFolderAccessTests {
         runCodexProfiles()
         runClaudeProfiles()
         runOpenCode()
+        runFolderActions()
+    }
+
+    private static func runFolderActions() {
+        let actions = FolderAccessRow.actions
+        require(actions(.lost, true, true) == [.remove, .allowAgain], "a lost grant can be removed without allowing it again")
+        require(actions(.allowed, true, true) == [.remove, .chooseAgain], "an allowed folder can be removed or replaced")
+        require(actions(.none, true, true) == [.allow], "nothing to remove before a folder is allowed")
+        require(actions(.allowed, false, true).isEmpty, "a folder that leaves with its account offers nothing once allowed")
+        require(actions(.lost, false, true) == [.allowAgain], "that folder can still be allowed again")
     }
 
     private static func runProviderFolders() {

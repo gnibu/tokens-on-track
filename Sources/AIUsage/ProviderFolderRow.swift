@@ -82,18 +82,18 @@ struct FolderAccessRow: View {
                         .lineLimit(1).truncationMode(.middle).help(path)
                 }
                 Spacer(minLength: 8)
-                if grant == .allowed {
-                    if let remove {
-                        GlassLink(title: "Remove", action: remove)
+                ForEach(Self.actions(grant, removable: remove != nil, choosable: choose != nil), id: \.self) { action in
+                    switch action {
+                    case .remove:
+                        GlassLink(title: "Remove") { remove?() }
                             .accessibilityLabel("Remove \(owner) folder access")
-                        if let choose {
-                            GlassButton(label: "Choose again…", action: choose)
-                                .accessibilityLabel("Choose \(owner) folder again")
-                        }
+                    case .chooseAgain:
+                        GlassButton(label: "Choose again…") { choose?() }
+                            .accessibilityLabel("Choose \(owner) folder again")
+                    case .allow, .allowAgain:
+                        GlassButton(label: action == .allow ? "Allow…" : "Allow again…", prominent: true) { choose?() }
+                            .accessibilityLabel("Allow \(owner): choose its folder")
                     }
-                } else if let choose {
-                    GlassButton(label: grant == .lost ? "Allow again…" : "Allow…", prominent: true, action: choose)
-                        .accessibilityLabel("Allow \(owner): choose its folder")
                 }
             }
             Text(note)
@@ -101,6 +101,21 @@ struct FolderAccessRow: View {
                 .foregroundStyle(problem != nil || grant == .lost ? Pace.warn : Glass.ink(0.62))
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    enum Action { case remove, chooseAgain, allow, allowAgain }
+
+    /// The buttons a grant offers. A lost grant can still be forgotten without
+    /// allowing it again; a folder that leaves only with its account offers no
+    /// other once allowed.
+    static func actions(_ grant: FolderGrant, removable: Bool, choosable: Bool) -> [Action] {
+        var actions: [Action] = grant != .none && removable ? [.remove] : []
+        switch grant {
+        case .allowed: if removable && choosable { actions.append(.chooseAgain) }
+        case .lost: if choosable { actions.append(.allowAgain) }
+        case .none: if choosable { actions.append(.allow) }
+        }
+        return actions
     }
 
     private var note: String {

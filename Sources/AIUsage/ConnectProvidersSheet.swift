@@ -52,12 +52,25 @@ struct ConnectProvidersSheet: View {
         .onAppear { update() }
     }
 
+    /// The folder accounts a provider's row lists below its default one, which
+    /// the row itself stands for even when it was removed. Setup tokens have no folder.
+    static func extraAccounts(_ provider: AccountProvider, in accounts: [SettingsAccount]) -> [SettingsAccount] {
+        accounts.filter { account in
+            switch account.connection {
+            case .claude(let entry):
+                return provider == .claude && account.id != ClaudeProfile.defaultKeychainService
+                    && !ClaudeProfile.isTokenOnlyPath(entry.normalizedPath, stateDirectory: UsageStore.stateDirectory)
+            case .codex: return provider == .codex && account.id != CodexProfile.defaultID
+            default: return false
+            }
+        }
+    }
+
     /// A provider's additional accounts, and the button that adds more.
     private func moreAccounts(_ provider: AccountProvider) -> some View {
-        let kind = provider == .claude ? "claude" : "codex"
         let accounts = accounts
         return VStack(alignment: .leading, spacing: 4) {
-            ForEach(SettingsAccount.additional(of: kind, in: accounts)) { account in
+            ForEach(Self.extraAccounts(provider, in: accounts)) { account in
                 HStack {
                     Text(account.name).font(.system(size: 12)).lineLimit(1)
                     Spacer(minLength: 8)
