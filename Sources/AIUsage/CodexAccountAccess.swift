@@ -23,6 +23,10 @@ final class CodexAccountAccess: @unchecked Sendable {
         return defaults.data(forKey: bookmarkKey(normalizedPath)) != nil
     }
 
+    func grant(_ normalizedPath: String) -> FolderGrant {
+        FolderGrant { bookmarks.stop(try startAccess(normalizedPath)) }
+    }
+
     /// Called only with the directory returned by the system open panel.
     func select(_ url: URL) throws -> String {
         let path = ProfileFolderIdentity.canonicalPath(
@@ -32,7 +36,11 @@ final class CodexAccountAccess: @unchecked Sendable {
         defer { bookmarks.stop(url) }
         let auth = url.appendingPathComponent(CodexProfile.authFileName)
         guard FileManager.default.isReadableFile(atPath: auth.path)
-        else { throw ProviderFolderAccess.AccessError.wrongFolder(CodexProfile.authFileName) }
+        else {
+            throw ProviderFolderAccess.AccessError.wrongFolder(
+                chosen: url.lastPathComponent, provider: "Codex", missing: CodexProfile.authFileName
+            )
+        }
         let data = try bookmarks.create(url)
         lock.lock()
         defer { lock.unlock() }

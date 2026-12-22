@@ -115,10 +115,18 @@ struct ClaudeAccountRow: View {
                 syncLabel()
                 hasSetupToken = ClaudeSetupTokenKeychain.read(account: entry.id) != nil
             }
-            Text(removeError ?? statusLine)
-                .font(.system(size: 11))
-                .foregroundStyle(Glass.ink(0.62))
-                .fixedSize(horizontal: false, vertical: true)
+            let line = removeError ?? statusLine
+            if !(hasFolder && line == entry.normalizedPath) {
+                Text(line)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Glass.ink(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #if APP_STORE
+            if hasFolder {
+                FolderAccessRow(owner: "Claude", path: entry.normalizedPath, grant: .allowed)
+            }
+            #endif
             ClaudeSetupTokenField(account: entry.id, allowsRemoval: !isTokenOnly) { hasSetupToken = $0 }
             GlassLink(title: "Remove account…") { confirmingRemoval = true }
         }
@@ -142,6 +150,12 @@ struct ClaudeAccountRow: View {
 
     private var liveProvider: Provider? {
         report?.providers.first { $0.id == entry.keychainService }
+    }
+
+    /// Only an additional account in the App Store edition has a folder that
+    /// was selected; the login itself always comes from Keychain.
+    private var hasFolder: Bool {
+        ClaudeAccountAccess.shared.bookmark(for: entry.normalizedPath) != nil
     }
 
     private var isTokenOnly: Bool {

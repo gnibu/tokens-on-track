@@ -16,6 +16,7 @@ struct ClaudePollingContext {
 enum ClaudeProfile {
     static let defaultRelativePath = "~/.claude"
     static let defaultKeychainService = "Claude Code-credentials"
+    static let configFileName = ".claude.json"
     static let keychainPrefix = "Claude Code-credentials-"
 
     enum Source: Int, Comparable {

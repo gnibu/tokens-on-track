@@ -69,6 +69,9 @@ struct SettingsControls: View {
         case .codex(let entry):
             DividedRows { CodexAccountRow(entry: entry, report: store.accountsReport) }
         case .openCodeGo:
+            #if APP_STORE
+            DividedRows { ProviderFolderRow(folder: .opencode) }
+            #endif
             openCodeGoGroup
         case .openRouter:
             openRouterGroup

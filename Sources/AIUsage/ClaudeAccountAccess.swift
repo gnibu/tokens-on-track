@@ -42,10 +42,16 @@ final class ClaudeAccountAccess: @unchecked Sendable {
         )
         guard bookmarks.start(url) else { throw ProviderFolderAccess.AccessError.unavailable }
         defer { bookmarks.stop(url) }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              isDirectory.boolValue
-        else { throw ProviderFolderAccess.AccessError.wrongFolder("profile folder") }
+        // Claude Code writes .claude.json in every CLAUDE_CONFIG_DIR. The default
+        // profile keeps it in the home folder instead, which is no profile itself.
+        guard path == ClaudeProfile.defaultNormalizedPath
+                || (path != ProfileFolderIdentity.userHome
+                    && FileManager.default.isReadableFile(atPath: url.appendingPathComponent(ClaudeProfile.configFileName).path))
+        else {
+            throw ProviderFolderAccess.AccessError.wrongFolder(
+                chosen: url.lastPathComponent, provider: "Claude", missing: path == ProfileFolderIdentity.userHome ? "profile of its own" : ClaudeProfile.configFileName
+            )
+        }
         let data = try bookmarks.create(url)
         storeBookmark(data, for: path)
         return path

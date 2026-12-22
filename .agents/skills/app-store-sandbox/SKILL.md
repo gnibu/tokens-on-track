@@ -24,7 +24,7 @@ The Store edition's sanctioned ways in, all already in the code:
 
 | Way in | Used by | Code |
 | --- | --- | --- |
-| Folder the user picks in `NSOpenPanel`, kept as a read-only security-scoped bookmark | Codex (`~/.codex`), Cursor (`…/Cursor/User/globalStorage`), Antigravity (`~/.gemini`) | `ProviderFolderAccess`, `ProviderFolderRow`, `CodexAccountAccess`, `ClaudeAccountAccess` |
+| Folder the user picks in `NSOpenPanel`, kept as a read-only security-scoped bookmark | Codex (`~/.codex`), Cursor (`…/Cursor/User/globalStorage`), Antigravity (`~/.gemini`), OpenCode Go (`~/.local/share/opencode`), additional Claude and Codex profiles | `ProviderFolderAccess`, `ProviderFolderRow`, `ConnectProvidersSheet`, `CodexAccountAccess`, `ClaudeAccountAccess` |
 | Key or token the user pastes in Settings, stored in the app's own Keychain item | OpenCode Go, OpenRouter, Cursor admin key, Claude setup token | `*Keychain.swift`, `AccountSetup.swift` |
 | Another app's Keychain item via `/usr/bin/security`, behind macOS's own consent prompt, read only | Claude Code login | `Fetcher.keychainSecret` |
 | A local server whose address and token come from a file in a granted folder | Antigravity (`daemon/hub_<port>.json`, plain HTTP on 127.0.0.1) | `fetchAntigravityGranted` in `Antigravity.swift` |

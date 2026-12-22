@@ -166,6 +166,12 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(showCursorCosts, forKey: Keys.showCursorCosts) }
     }
 
+    /// The App Store edition's Connect your providers sheet has opened by itself once.
+    var offeredFolderAccess: Bool {
+        get { defaults.bool(forKey: Keys.offeredFolderAccess) }
+        set { defaults.set(newValue, forKey: Keys.offeredFolderAccess) }
+    }
+
     /// Settings › Accounts › Show sample data: every surface shows the built-in
     /// `SampleData` report instead of this Mac's usage, and polling pauses.
     /// Lets someone with no service set up (App Review among them) see the app
@@ -400,6 +406,7 @@ final class Preferences: ObservableObject {
         static let workingEndMinute = "workingEndMinute"
         static let showDesktopCard = "showDesktopCard"
         static let showSampleData = "showSampleData"
+        static let offeredFolderAccess = "offeredFolderAccess"
         static let desktopCardFloats = "desktopCardFloats"
         static let desktopCardAnchor = "desktopCardAnchor"
         static let usageThreshold = "usageThreshold"

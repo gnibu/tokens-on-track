@@ -12,6 +12,13 @@ enum SettingsTests {
         testDefaultFolderIdentityAndReconnectValidation()
         testTokenOnlyIdentityAndBlankLabels()
         testRemovedProfilesAreNotPreselected()
+        testAdditionalAccountsFollowTheirProvider()
+        testAccountsAreNamedAfterTheirFolder()
+        #if APP_STORE
+        testSeveralFoldersAreAddedAtOnce()
+        testConnectSheetOpensByItselfOnce()
+        testConnectSheetListsExtraFolderAccounts()
+        #endif
     }
 
     private static func testWindowReopensWithoutLosingState() {
@@ -78,6 +85,9 @@ enum SettingsTests {
         provider.ok = true
         provider.stale = false
         check(account(provider).status == "Connected", "Successful accounts must show connected")
+        var lost = account(provider)
+        lost.accessLost = true
+        check(lost.status == "Needs attention" && lost.statusColor == Pace.warn, "A folder macOS closed must show, even beside a good reading")
     }
 
     private static func testAccountCatalogRetainsDisconnectedProviders() {
@@ -128,6 +138,101 @@ enum SettingsTests {
         let selected = AccountDiscovery.preselectedIDs([removed, existing, fresh], existingIDs: [existing.id], ignoredIDs: [removed.id])
         check(selected == [fresh.id], "Removed profiles must require a deliberate selection before being added again")
     }
+
+    private static func testAdditionalAccountsFollowTheirProvider() {
+        func account(_ id: String, _ kind: String) -> SettingsAccount {
+            SettingsAccount(id: id, kind: kind, brand: kind, name: id, provider: nil, connection: .cursor)
+        }
+        let list = [account("claude-main", "claude"), account("claude-2", "claude"), account("claude-3", "claude"),
+                    account("codex-main", "codex"), account("cursor", "cursor")]
+        check(SettingsAccount.additionalIDs(list) == ["claude-2", "claude-3"], "Only accounts after a provider's first are additional")
+        check(SettingsAccount.additional(of: "claude", in: list).map(\.id) == ["claude-2", "claude-3"], "A provider lists its additional accounts in order")
+        check(SettingsAccount.additional(of: "codex", in: list).isEmpty, "A provider with one account has no additional ones")
+    }
+
+    private static func testAccountsAreNamedAfterTheirFolder() {
+        func label(_ path: String) -> String? { DetectedAccount(provider: .claude, path: path).folderLabel }
+        check(label("/fixture/.claude-work") == "Claude Work", "An added folder must name its account")
+        check(label("/fixture/.codex-side_project") == "Codex Side Project", "Every separator splits words")
+        check(label(ClaudeProfile.defaultNormalizedPath) == nil && label(CodexProfile.defaultNormalizedPath) == nil, "The default folder says nothing about the account")
+    }
+
+    #if APP_STORE
+    private static func testSeveralFoldersAreAddedAtOnce() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folders = [".claude-work", ".claude-home", ".claude-known", "Documents"].map(root.appendingPathComponent)
+        defer {
+            for folder in folders { ClaudeAccountAccess.shared.removeBookmark(for: ClaudeProfile.normalizedPath(folder.path)) }
+            try? FileManager.default.removeItem(at: root)
+        }
+        do {
+            for folder in folders {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if folder.lastPathComponent != "Documents" {
+                    try Data("{}".utf8).write(to: folder.appendingPathComponent(".claude.json"))
+                }
+            }
+        } catch { fail("Fixture failed: \(error)") }
+        let known = DetectedAccount(provider: .claude, path: ClaudeProfile.normalizedPath(folders[2].path))
+        let result = AccountFolderPicker.saveSeveral(folders, for: .claude, existingIDs: [known.id])
+        check(result.accounts.map(\.folderLabel) == ["Claude Work", "Claude Home"], "Every valid folder must become an account: \(result.accounts.map(\.path))")
+        check(result.refusals == ["“.claude-known” is already added.", "“Documents” is not a Claude folder: it has no .claude.json."],
+              "Each refused folder must say why: \(result.refusals)")
+        check(result.accounts.allSatisfy { ClaudeAccountAccess.shared.bookmark(for: $0.path) != nil }, "Access to added folders must be kept")
+        check(ClaudeAccountAccess.shared.bookmark(for: known.path) == nil, "Refused folders must not be kept")
+
+        // Codex already lists its main account before its folder is allowed:
+        // picking ~/.codex here must allow it, not claim it is there already.
+        let codex = root.appendingPathComponent(".codex-work")
+        let path = CodexProfile.normalizedPath(codex.path)
+        defer { CodexAccountAccess.shared.removeBookmark(for: path) }
+        do {
+            try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: codex.appendingPathComponent("auth.json"))
+        } catch { fail("Fixture failed: \(error)") }
+        let listed: Set<String> = [CodexProfile.providerID(for: path)]
+        check(AccountFolderPicker.saveSeveral([codex], for: .codex, existingIDs: listed).refusals.isEmpty, "A listed Codex account without access must be allowed again")
+        check(AccountFolderPicker.saveSeveral([codex], for: .codex, existingIDs: listed).refusals == ["“.codex-work” is already added."], "Once readable it is already added")
+    }
+
+    private static func testConnectSheetOpensByItselfOnce() {
+        let suite = "ConnectSheetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let preferences = Preferences.shared
+        let offered = preferences.offeredFolderAccess
+        let sample = preferences.showSampleData
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            preferences.offeredFolderAccess = offered
+            preferences.showSampleData = sample
+        }
+        let access = ProviderFolderAccess(defaults: defaults)
+        preferences.offeredFolderAccess = false
+        preferences.showSampleData = false
+        check(ConnectProvidersSheet.shouldOpenByItself(access: access), "The first visit without any folder must offer them")
+        preferences.showSampleData = true
+        check(!ConnectProvidersSheet.shouldOpenByItself(access: access), "Sample data needs no folder")
+        preferences.showSampleData = false
+        defaults.set(Data(), forKey: ProviderFolder.antigravity.bookmarkKey)
+        check(!ConnectProvidersSheet.shouldOpenByItself(access: access), "Someone who allowed a folder is already set up")
+        defaults.removeObject(forKey: ProviderFolder.antigravity.bookmarkKey)
+        preferences.offeredFolderAccess = true
+        check(!ConnectProvidersSheet.shouldOpenByItself(access: access), "The sheet must not come back by itself")
+    }
+
+    private static func testConnectSheetListsExtraFolderAccounts() {
+        func codex(_ path: String) -> SettingsAccount {
+            let entry = CodexProfile.Entry(normalizedPath: path, providerID: CodexProfile.providerID(for: path), source: .configured, preferenceRank: 0)
+            return SettingsAccount(id: entry.id, kind: "codex", brand: "Codex", name: path, provider: nil, connection: .codex(entry))
+        }
+        let custom = codex("/fixture/.codex-work")
+        check(ConnectProvidersSheet.extraAccounts(.codex, in: [custom]).map(\.id) == [custom.id],
+              "A custom Codex account stays listed when the default one was removed")
+        check(ConnectProvidersSheet.extraAccounts(.codex, in: [codex(CodexProfile.defaultNormalizedPath), custom]).map(\.id) == [custom.id],
+              "The default account is the row itself, not an extra one")
+        check(ConnectProvidersSheet.extraAccounts(.claude, in: [custom]).isEmpty, "Each row lists only its own provider")
+    }
+    #endif
 
     private static func check(_ condition: Bool, _ message: String) {
         if !condition { fail(message) }
