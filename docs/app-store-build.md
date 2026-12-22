@@ -90,7 +90,8 @@ to forget access, or **Allow again…** when permissions expire or are revoked.
 
 **Connect providers…** in Settings → Accounts asks for every main folder in one
 sheet, which opens by itself once when no folder is allowed yet. **Add another
-account…** under Claude or Codex selects the folders of additional accounts.
+account…** under Claude or Codex, in that sheet or in the account list, selects
+the folders of additional accounts.
 
 The Store build does not inspect other processes, read their environments, or
 search for files: OpenCode's login is read only once its folder is allowed. It never changes
