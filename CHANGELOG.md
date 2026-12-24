@@ -112,6 +112,9 @@ published with generated notes on the
 
 ### Fixed
 
+- A Claude account no longer reads "not logged in" while Claude Code is signed
+  in, when another Keychain item shares its login's name. The app now reads the
+  macOS user's own item, and any other one only when that is missing.
 - The dropdown no longer opens in the middle of the screen after a display
   change; it opens under the menu bar item.
 - A Cursor reading no longer turns into "please define a budget" at launch
