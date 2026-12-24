@@ -102,14 +102,14 @@ enum Fetcher {
             // A saved setup token replaces the login, so its Keychain item is not read.
             let snapshot = ClaudeSetupTokenKeychain.read(account: entry.id)
                 .map { ClaudeProfile.OAuthSnapshot(accessToken: $0, subscriptionType: nil, expiresAtMs: nil) }
-                ?? keychainSecret(service: entry.keychainService).flatMap(ClaudeProfile.parseOAuth)
+                ?? claudeLogin(service: entry.keychainService).flatMap(ClaudeProfile.parseOAuth)
             oauthCache[entry.keychainService] = snapshot
             return snapshot
         }
         let loggedIn = catalog.filter { oauth($0) != nil }
         var pollable = ClaudeProfile.collapseDuplicateTokens(loggedIn, oauth: { service in
             if let hit = oauthCache[service] { return hit }
-            let snapshot = keychainSecret(service: service).flatMap(ClaudeProfile.parseOAuth)
+            let snapshot = claudeLogin(service: service).flatMap(ClaudeProfile.parseOAuth)
             oauthCache[service] = snapshot
             return snapshot
         })
@@ -185,7 +185,7 @@ enum Fetcher {
             return await fetchClaude(setupToken: token, into: provider)
         }
 
-        guard let blob = keychainSecret(service: entry.keychainService) else {
+        guard let blob = claudeLogin(service: entry.keychainService) else {
             provider.error = "keychain unavailable"
             return provider
         }
@@ -357,7 +357,7 @@ enum Fetcher {
     /// for usage, organization lookup and redemption. Never choose a different
     /// grant from the one the user confirmed. Retries reuse the request UUID.
     static func redeemClaudeResetCredit(entry: ClaudeProfile.Entry, grantID: String) async -> ResetRedemption {
-        guard let blob = keychainSecret(service: entry.keychainService),
+        guard let blob = claudeLogin(service: entry.keychainService),
               let oauth = ClaudeProfile.parseOAuth(from: blob)
         else { return .failed("Claude login not readable") }
         var headers = claudeHeaders(oauth.accessToken)
@@ -1305,7 +1305,7 @@ enum Fetcher {
     ) -> Double? {
         if providerID == ClaudeProfile.defaultKeychainService
             || providerID.hasPrefix(ClaudeProfile.keychainPrefix) {
-            guard let blob = keychainSecret(service: providerID),
+            guard let blob = claudeLogin(service: providerID),
                   let oauth = ClaudeProfile.parseOAuth(from: blob),
                   let ms = oauth.expiresAtMs
             else { return nil }
@@ -1442,6 +1442,36 @@ enum Fetcher {
         account: String? = nil,
         security: URL = URL(fileURLWithPath: "/usr/bin/security")
     ) -> Data? {
+        guard let result = keychainRead(service: service, account: account, security: security),
+              result.status == 0 else { return nil }
+        return result.output
+    }
+
+    /// Claude Code files its login under the macOS user. Another item can share
+    /// the service name (one under "unknown" holding only MCP sign-ins, say) and
+    /// a lookup by service alone may return that one, so the user's comes first.
+    /// Only a missing item falls back: after a Deny or an unanswered prompt, a
+    /// second lookup would raise the same prompt again.
+    static func claudeLogin(
+        service: String,
+        user: String = NSUserName(),
+        security: URL = URL(fileURLWithPath: "/usr/bin/security")
+    ) -> Data? {
+        // A Deny remembered from before lookups named the user still holds.
+        if deniedKeychainItems.withLock({ $0.contains("\(service)|") }) { return nil }
+        let own = keychainRead(service: service, account: user, security: security)
+        if own?.status == keychainItemNotFound {
+            return keychainSecret(service: service, security: security)
+        }
+        return own?.status == 0 ? own?.output : nil
+    }
+
+    /// Nil when the item was denied before, or the prompt went unanswered.
+    private static func keychainRead(
+        service: String,
+        account: String?,
+        security: URL
+    ) -> (status: Int32, output: Data)? {
         let item = "\(service)|\(account ?? "")"
         if deniedKeychainItems.withLock({ $0.contains(item) }) { return nil }
         var arguments = ["find-generic-password", "-s", service]
@@ -1458,7 +1488,7 @@ enum Fetcher {
                 UserDefaults.standard.set(Array($0), forKey: deniedKeychainKey)
             }
         }
-        return result.status == 0 ? result.output : nil
+        return result
     }
 
     /// Items the user refused, kept across launches so the prompt is never
@@ -1478,6 +1508,9 @@ enum Fetcher {
             UserDefaults.standard.removeObject(forKey: deniedKeychainKey)
         }
     }
+
+    /// errSecItemNotFound (-25300), as `security` exits with it.
+    private static let keychainItemNotFound: Int32 = 44
 
     /// `security` exits with the low byte of the OSStatus: errSecAuthFailed
     /// (-25293, the Deny button) gives 51, errSecUserCanceled (-128) gives 128.
