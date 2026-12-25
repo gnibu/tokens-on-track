@@ -21,6 +21,7 @@ enum RegressionTests {
         testKeychainDenialIsRecognised()
         testKeychainDenialIsRemembered()
         testGrantedKeychainSecretIsKept()
+        testClaudeLoginIsTheUsersOwnItem()
         testClaudeLimitsAreParsedGenerically()
         testClaudeSetupTokenReading()
         testOutageHintSuggestsSetupToken()
@@ -278,6 +279,60 @@ enum RegressionTests {
         _ = Fetcher.grantedKeychainSecret(service: service, security: fake)
         check(runCount() == 3, "a forgotten item must be read again, as after an account switch")
         Fetcher.forgetGrantedKeychainSecret("tot-secret")
+    }
+
+    /// Two items can share Claude Code's service name. A stand-in `security`
+    /// answers by account, as the real one does, and logs each lookup.
+    private static func testClaudeLoginIsTheUsersOwnItem() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tot-claude-login-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = dir.appendingPathComponent("security")
+        let runs = dir.appendingPathComponent("runs")
+        let script = """
+        #!/bin/sh
+        echo run >> '\(runs.path)'
+        case "$*" in
+            *"-a me "*) echo own ;;
+            *"-a denied "*) exit 51 ;;
+            *" -a "*) exit 44 ;;
+            *) echo other ;;
+        esac
+        """
+        FileManager.default.createFile(
+            atPath: fake.path,
+            contents: Data(script.utf8),
+            attributes: [.posixPermissions: 0o755]
+        )
+        func runCount() -> Int {
+            ((try? String(contentsOf: runs, encoding: .utf8)) ?? "")
+                .split(separator: "\n").count
+        }
+        func login(_ user: String) -> String? {
+            Fetcher.claudeLogin(service: "tot-claude", user: user, security: fake)
+                .flatMap { String(data: $0, encoding: .utf8) }?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        Fetcher.forgetKeychainDenials()
+        defer { Fetcher.forgetKeychainDenials() }
+        check(login("me") == "own", "the macOS user's own Claude item must win over a namesake")
+        check(login("absent") == "other", "with no item for the user, any item of the service is read")
+        let before = runCount()
+        check(login("denied") == nil, "a denied Claude item returns nil")
+        check(runCount() == before + 1, "a Deny must not be followed by a second prompt")
+
+        // Recorded by a version that looked the item up without an account.
+        Fetcher.forgetKeychainDenials()
+        let deny = dir.appendingPathComponent("deny")
+        FileManager.default.createFile(
+            atPath: deny.path,
+            contents: Data("#!/bin/sh\nexit 51\n".utf8),
+            attributes: [.posixPermissions: 0o755]
+        )
+        _ = Fetcher.keychainSecret(service: "tot-claude", security: deny)
+        check(login("me") == nil, "a Deny remembered before the update must still hold")
     }
 
     // ----------------------------------------------------------------- //
